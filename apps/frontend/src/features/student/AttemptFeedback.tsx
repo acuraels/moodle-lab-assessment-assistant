@@ -24,7 +24,7 @@ export function AttemptFeedback({
           <p>Выберите попытку в истории или загрузите новый PDF/DOCX.</p>
           <div className="feedback-placeholder">
             <Icon name="file" size={43} />
-            <span>Здесь появятся данные сервера</span>
+            <span>Здесь появится результат проверки</span>
           </div>
         </>
       )}
@@ -45,12 +45,12 @@ export function AttemptFeedback({
           ) : attempt.status === "processing" ? (
             <div className="feedback-placeholder">
               <Icon name="clock" size={43} />
-              <span>Ожидаем результат сервера…</span>
+              <span>Проверяем работу…</span>
             </div>
           ) : (
             <>
               <div className="student-score-card">
-                <span>Оценка из сохранённого результата</span>
+                <span>Предварительная оценка</span>
                 <div className="student-score-value">
                   <strong>{score ?? "—"}</strong>
                   {maxScore != null && <span>/ {maxScore} баллов</span>}

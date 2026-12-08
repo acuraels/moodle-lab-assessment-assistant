@@ -4,8 +4,6 @@ services:
   frontend:
     build:
       context: ./apps/frontend
-      args:
-        VITE_ENABLE_TEST_LOGIN: ${VITE_ENABLE_TEST_LOGIN:-false}
     restart: unless-stopped
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-8080}:80"

@@ -5,7 +5,6 @@ import { Icon } from "../components/ui/Icon";
 
 export function SessionGate({ children }: { children: ReactNode }) {
   const runtime = useRuntime();
-  const [token, setToken] = useState("");
   const { pathname } = useLocation();
   if (runtime.mode === "demo") return children;
   if (runtime.user) {
@@ -30,48 +29,15 @@ export function SessionGate({ children }: { children: ReactNode }) {
         <span className="lab-icon">
           <Icon name="shield" />
         </span>
-        <h1>Подключение к ассистенту</h1>
-        <p className="muted">API-режим · роль и данные определяет сервер.</p>
+        <h1>Лабораторная работа</h1>
+        <p className="muted">Откройте лабораторную в Moodle, чтобы войти.</p>
         {runtime.loading ? (
           <p role="status">Проверяем сессию…</p>
         ) : (
           <>
             {runtime.error && <p role="alert">{runtime.error}</p>}
-            {import.meta.env.DEV || import.meta.env.VITE_ENABLE_TEST_LOGIN === "true" ? (
-              <form
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  runtime.connect(token);
-                  setToken("");
-                }}
-              >
-                <label>
-                  Тестовый JWT
-                  <input
-                    type="password"
-                    autoComplete="off"
-                    spellCheck={false}
-                    value={token}
-                    onChange={(event) => setToken(event.target.value)}
-                    required
-                    aria-label="Тестовый JWT"
-                  />
-                </label>
-                <p className="muted small">
-                  Вход для локальной разработки. Токен проверяется сервером и
-                  хранится только до закрытия вкладки.
-                </p>
-                <button className="primary-button" type="submit">
-                  Подключиться
-                </button>
-              </form>
-            ) : (
-              <p>
-                Откройте эту лабораторную из Moodle, чтобы войти в свою сессию.
-              </p>
-            )}
             <button className="secondary-button" onClick={runtime.demo}>
-              Открыть демонстрацию без сервера
+              Посмотреть демонстрацию
             </button>
           </>
         )}

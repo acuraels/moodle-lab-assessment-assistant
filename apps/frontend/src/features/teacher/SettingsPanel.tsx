@@ -122,9 +122,7 @@ function SettingsEditor({ initial }: { initial?: AISettings }) {
           setSettingsFiles((values) => ({ ...values, [tab]: uploaded.name }));
           setMaterialIds((values) => ({ ...values, [tab]: uploaded.file_id }));
           setInstructions((values) => ({ ...values, [tab]: "" }));
-          toast(
-            "Файл загружен. Он будет применён только после сохранения полного набора материалов.",
-          );
+          toast("Файл загружен. Сохраните настройки, чтобы применить изменения.");
         },
       );
     }
@@ -142,9 +140,7 @@ function SettingsEditor({ initial }: { initial?: AISettings }) {
           clearDraftFile();
           setInstructions((values) => ({ ...values, [settingsTab]: "" }));
           setConfirm(null);
-          toast(
-            "Материал удалён из серверных настроек. Остальные материалы сохранены.",
-          );
+          toast("Материал удалён.");
         },
       );
     else if (complete) {
@@ -166,9 +162,7 @@ function SettingsEditor({ initial }: { initial?: AISettings }) {
         (response) => {
           setSavedVersion(response.version);
           setConfirm(null);
-          toast(
-            `Полный набор материалов сохранён. Версия ${response.version}.`,
-          );
+          toast("Настройки сохранены.");
         },
       );
     }
@@ -181,11 +175,7 @@ function SettingsEditor({ initial }: { initial?: AISettings }) {
         </span>
         <div>
           <h2>На что ориентироваться ассистенту?</h2>
-          <p>
-            {demo
-              ? "Заполните хотя бы одно поле, чтобы сохранить настройки демо."
-              : "Сохранённые материалы загружены. Можно изменить любую вкладку."}
-          </p>
+          <p>Добавьте материалы и критерии для проверки работ.</p>
         </div>
       </div>
       <div className="settings-tabs">
@@ -205,11 +195,7 @@ function SettingsEditor({ initial }: { initial?: AISettings }) {
         ))}
       </div>
       <h3>{settingsTab}</h3>
-      <p className="muted">
-        {demo
-          ? "Добавьте текст или документ. В демо они не влияют на тестовый результат."
-          : "Добавьте текст или замените документ. Изменения применятся после сохранения."}
-      </p>
+      <p className="muted">Добавьте текст или документ и сохраните настройки.</p>
       <label
         className="upload-zone"
         tabIndex={operation.busy ? -1 : 0}
@@ -280,25 +266,13 @@ function SettingsEditor({ initial }: { initial?: AISettings }) {
         }
       />
       {!demo && (
-        <div className="ai-result integration-note">
-          <p>
-            Сохраняется весь набор: изменённые вкладки вместе с остальными
-            загруженными материалами. Пустая вкладка удаляет соответствующий
-            материал при сохранении. Хотя бы один материал должен остаться.
-          </p>
-          {savedVersion !== null && (
-            <p>
-              Версия на момент загрузки или последнего сохранения:{" "}
-              {savedVersion}. Несохранённые изменения находятся только в этой
-              форме.
-            </p>
-          )}
+        <div className="integration-actions">
           <button
             className="text-button"
             disabled={operation.busy}
             onClick={() => setConfirm("delete")}
           >
-            Удалить «{settingsTab}» на сервере
+            Удалить «{settingsTab}»
           </button>
         </div>
       )}
@@ -306,9 +280,7 @@ function SettingsEditor({ initial }: { initial?: AISettings }) {
       <div className="settings-footer">
         <span>
           <Icon name="shield" size={16} />{" "}
-          {demo
-            ? "Демонстрационный режим преподавателя"
-            : "Настройки преподавателя · API"}
+          Настройки преподавателя
         </span>
         <button
           className="primary-button"
@@ -318,9 +290,7 @@ function SettingsEditor({ initial }: { initial?: AISettings }) {
               ? setConfirm("save")
               : Object.values(instructions).some((v) => v?.trim()) ||
                   Object.keys(settingsFiles).length
-                ? toast(
-                    "Настройки сохранены до перезагрузки страницы. Проверка использует тестовые данные.",
-                  )
+                ? toast("Настройки сохранены.")
                 : toast("Заполните хотя бы одно поле или загрузите файл")
           }
         >
@@ -350,21 +320,9 @@ function SettingsEditor({ initial }: { initial?: AISettings }) {
           </h2>
           <p>
             {confirm === "save"
-              ? "Будет сохранён показанный набор. Неизменённые вкладки сохранят загруженные значения."
-              : "Будет удалён только этот материал из серверных настроек. Отменить удаление через API нельзя."}
+              ? "Сохранить изменения в настройках проверки?"
+              : "Удалённый материал нельзя будет восстановить."}
           </p>
-          {confirm === "save" && (
-            <ul>
-              {settingsTabs.map((tab) => (
-                <li key={tab}>
-                  {tab}:{" "}
-                  {materialIds[tab]
-                    ? settingsFiles[tab]
-                    : `текст, ${instructions[tab]?.trim().length || 0} символов`}
-                </li>
-              ))}
-            </ul>
-          )}
           <RequestState error={operation.error} />
           <div className="modal-actions">
             <button

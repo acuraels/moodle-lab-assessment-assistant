@@ -11,9 +11,7 @@ export function CriteriaAssessment({ score }: { score: number | null }) {
         </span>
       </div>
       <p className="criteria-caption">
-        {score === null
-          ? "Пример работы без оценки. Автоматическая проверка не подключена."
-          : "Пример разбора: баллы распределены из тестовой оценки."}
+        {score === null ? "Оценка не выставлена." : "Разбор работы по критериям."}
       </p>
       {rows.map((row) => (
         <div className="criterion-row" key={row.title}>

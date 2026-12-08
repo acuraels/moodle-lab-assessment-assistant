@@ -44,9 +44,7 @@ export function StudentWorkspace() {
     <div className="student-layout student-layout-stacked">
       <section className="work-panel submission-panel">
         <span className="outline-tag">
-          {demo
-            ? "Демонстрационный режим"
-            : "API · файлы сохраняются на сервере"}
+          Моя работа
         </span>
         {!demo && (
           <RequestState
@@ -206,20 +204,13 @@ export function StudentWorkspace() {
             <Icon name="spark" size={18} />
             {demo
               ? checking
-                ? "Готовим пример…"
-                : "Запустить демопроверку"
+                ? "Готовим результат…"
+                : "Запустить проверку"
               : busy
                 ? "Отправляем…"
                 : "Загрузить и проверить"}
           </button>
         )}
-        <p className="muted small">
-          {!demo
-            ? `${hasAttempt ? "Работа сохранена на сервере." : "Файл будет сохранён на сервере."} После загрузки проверка запускается в фоне. Итоговое решение принимает преподаватель.`
-            : submitted
-              ? "Это тестовый результат, не анализ файла. Можно начать новую попытку."
-              : "Файл не анализируется и не отправляется на сервер. Результат — из тестовых данных."}
-        </p>
         {!demo && state.attempt?.file && (
           <button
             className="text-button"
@@ -241,19 +232,13 @@ export function StudentWorkspace() {
         <span className="feedback-icon">
           <Icon name="spark" size={26} />
         </span>
-        <h2>
-          {!demo
-            ? "Результат попытки"
-            : submitted
-              ? "Результаты самопроверки (демо)"
-              : "Как выглядит результат проверки"}
-        </h2>
+        <h2>Результат проверки</h2>
         {!demo ? (
           <AttemptFeedback state={state} />
         ) : submitted ? (
           <>
             <div className="student-score-card">
-              <span>Демонстрационная оценка</span>
+              <span>Предварительная оценка</span>
               <div className="student-score-value">
                 <strong>{demoResult.score}</strong>
                 <span>/ 100 баллов</span>
@@ -265,10 +250,6 @@ export function StudentWorkspace() {
               />
               <p>Нужна небольшая доработка</p>
             </div>
-            <p className="muted small">
-              Оценка и замечания — пример. Они не связаны с содержимым вашего
-              файла.
-            </p>
             {demoResult.checklist.map(({ text, needsRevision }) => (
               <div
                 className={`checklist ${needsRevision ? "warning" : ""}`}
@@ -285,7 +266,7 @@ export function StudentWorkspace() {
               className="secondary-button"
               onClick={() =>
                 toast(
-                  "Отправка недоступна: сервер и Moodle не подключены. Файл остаётся у вас.",
+                  "В демонстрации отправка преподавателю недоступна.",
                 )
               }
             >
@@ -297,14 +278,14 @@ export function StudentWorkspace() {
           <>
             <p>
               {checking
-                ? "Готовим демонстрационный результат. Содержимое файла не анализируется."
-                : "Выберите PDF или DOCX и запустите демопроверку, чтобы увидеть пример оценки, замечаний и рекомендаций."}
+                ? "Готовим результат…"
+                : "Выберите PDF или DOCX и запустите проверку."}
             </p>
             <div className="feedback-placeholder">
               <Icon name={checking ? "clock" : "file"} size={43} />
               <span>
                 {checking
-                  ? "Готовим тестовый результат…"
+                  ? "Готовим результат…"
                   : "Здесь появятся результаты проверки"}
               </span>
             </div>

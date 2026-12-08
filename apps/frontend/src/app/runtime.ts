@@ -113,7 +113,7 @@ export function useRuntimeState() {
     setSession(null);
     setVerified(null);
     setEpoch((value) => value + 1);
-    setError("Сессия истекла или токен недействителен. Войдите снова.");
+    setError("Сессия завершилась. Откройте лабораторную в Moodle повторно.");
   }, []);
   const api = useMemo(
     () => (session ? new ApiClient(session.token, expire) : null),
@@ -154,21 +154,6 @@ export function useRuntimeState() {
     );
     return () => clearTimeout(timer);
   }, [session, verified, expire]);
-  const connect = (token: string) => {
-    try {
-      const next = parseSession(token);
-      store(null);
-      setVerified(null);
-      setError("");
-      setMode("api");
-      setSession(next);
-      setEpoch((value) => value + 1);
-    } catch {
-      setError(
-        "Не удалось прочитать JWT. Проверьте токен, не добавляя слово Bearer.",
-      );
-    }
-  };
   const leave = () => {
     store(null);
     setSession(null);
@@ -191,7 +176,6 @@ export function useRuntimeState() {
     labTitle: session?.title || "Лабораторная работа",
     loading: mode === "api" && !!session && !user,
     error,
-    connect,
     leave,
     demo,
     epoch,

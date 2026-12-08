@@ -22,7 +22,6 @@ export function TeacherDashboard() {
     setCurrentPage,
     sortAscending,
     setSortAscending,
-    setHelp,
     lab,
     teacher,
   } = useDemoSession();
@@ -76,7 +75,7 @@ export function TeacherDashboard() {
           serverStats?.total_submitted ?? "—",
           serverStats
             ? `+${serverStats.submitted_today} за сегодня (UTC)`
-            : "Данные сервера",
+            : "Нет данных",
           "neutral",
         ],
         [
@@ -95,18 +94,16 @@ export function TeacherDashboard() {
         ],
         [
           "clock",
-          "Требуют внимания",
+          "На доработке",
+          serverStats?.returned_for_revision ?? "—",
           serverStats
-            ? serverStats.returned_for_revision + serverStats.processing
-            : "—",
-          serverStats
-            ? `${serverStats.returned_for_revision} на доработке · ${serverStats.processing} в обработке`
-            : "Данные сервера",
+            ? `${serverStats.returned_for_revision} работ на доработке`
+            : "Нет данных",
           "orange",
         ],
       ] as const)
     : ([
-        ["file", "Всего работ", students.length, "Тестовые работы", "neutral"],
+        ["file", "Всего работ", students.length, "Работ в списке", "neutral"],
         [
           "spark",
           "Проверено ИИ",
@@ -123,12 +120,9 @@ export function TeacherDashboard() {
         ],
         [
           "clock",
-          "Требуют внимания",
-          count("На доработку") + count("В обработке"),
-          count("На доработку") +
-            " на доработке · " +
-            count("В обработке") +
-            " в обработке",
+          "На доработке",
+          count("На доработку"),
+          count("На доработку") + " работ на доработке",
           "orange",
         ],
       ] as const);
@@ -145,9 +139,6 @@ export function TeacherDashboard() {
             </div>
             <div className="stat-value">
               {value}
-              <span className={`stat-trend ${color}`}>
-                {color === "neutral" && demo ? "демо" : ""}
-              </span>
             </div>
             <div
               className={`stat-caption ${color === "neutral" ? "green-text" : ""}`}
@@ -167,7 +158,7 @@ export function TeacherDashboard() {
               <h2>{labName}</h2>
               <p>{lab.description}</p>
             </div>
-            <span className="outline-tag">{demo ? "Активна" : "API"}</span>
+            <span className="outline-tag">Активна</span>
           </div>
           <button
             aria-label="Настройки проверки"
@@ -187,10 +178,12 @@ export function TeacherDashboard() {
             <Icon name="clock" size={15} />
             Срок сдачи: {lab.deadline}
           </span>
-          <span className="ai-enabled">
-            <Icon name="spark" size={15} />
-            {demo ? "Демонстрационный режим" : "Предварительная проверка ИИ"}
-          </span>
+          {!demo && (
+            <span className="ai-enabled">
+              <Icon name="spark" size={15} />
+              Предварительная проверка ИИ
+            </span>
+          )}
         </div>
         <div className="table-tools">
           <div className="tabs">
@@ -293,11 +286,7 @@ export function TeacherDashboard() {
                 <th>ДАТА СДАЧИ</th>
                 <th>ФАЙЛЫ</th>
                 <th
-                  title={
-                    demo
-                      ? "Демонстрационные оценки из тестовых данных"
-                      : "Оценка и максимальный балл из результата сервера"
-                  }
+                  title="Предварительная оценка работы"
                 >
                   ОЦЕНКА ИИ <Icon name="help" size={13} />
                 </th>
@@ -452,52 +441,6 @@ export function TeacherDashboard() {
           </div>
         </div>
       </section>
-      <div className="bottom-grid">
-        <div className="assistant-banner">
-          <div className="assistant-art">
-            <Icon name="spark" size={32} />
-            <span className="orbit orbit-one" />
-            <span className="orbit orbit-two" />
-          </div>
-          <div>
-            <h3>
-              {demo
-                ? "Пример проверки. Решение за вами."
-                : "Результат проверки. Решение за вами."}
-            </h3>
-            <p>
-              {demo
-                ? "Откройте работу, чтобы изучить пример обратной связи."
-                : "Откройте работу, чтобы изучить сохранённую обратную связь."}
-              <br />
-              Итоговое решение всегда остаётся за вами.
-            </p>
-          </div>
-          <button className="text-button" onClick={() => setHelp(true)}>
-            Как это работает
-            <Icon name="arrow" size={15} />
-          </button>
-        </div>
-        <div className="privacy-note">
-          <span>
-            <Icon name="shield" size={22} />
-          </span>
-          <div>
-            <h3>
-              {demo ? "Файлы остаются у вас" : "Файлы хранятся на сервере"}
-            </h3>
-            <p>
-              {demo
-                ? "Файлы не отправляются на сервер."
-                : "Доступ определяется вашей сессией."}
-              <br />
-              {demo
-                ? "LLM и Moodle пока не подключены."
-                : "Оценка ИИ предварительная. Публикация оценок в Moodle пока не подключена."}
-            </p>
-          </div>
-        </div>
-      </div>
       <Outlet />
     </>
   );

@@ -65,7 +65,7 @@ export function SubmissionModal({
         ×
       </button>
       <div className="eyebrow">
-        {demo ? "ПРИМЕР ПРОВЕРКИ" : "РЕЗУЛЬТАТ ПРОВЕРКИ"}
+        РЕЗУЛЬТАТ ПРОВЕРКИ
       </div>
       <h2 id="submission-title">{submission.name}</h2>
       <p>
@@ -77,7 +77,7 @@ export function SubmissionModal({
         {submission.status}
       </span>
       <div className="detail-files">
-        <h3>{demo ? "Файлы студента (пример)" : "Файлы студента"}</h3>
+        <h3>Файлы студента</h3>
         {files.map((file) => (
           <button
             key={file.id}
@@ -85,7 +85,7 @@ export function SubmissionModal({
             onClick={() =>
               demo
                 ? toast(
-                    "Файл из тестовых данных недоступен для скачивания. Сервер не подключён.",
+                    "В демонстрации файл недоступен для скачивания.",
                   )
                 : void download.run(
                     (signal) => downloadFile(api!, file.id, file.name, signal),
@@ -103,7 +103,7 @@ export function SubmissionModal({
       <div className="ai-result">
         <h3>
           <Icon name="spark" />
-          {demo ? "Заключение ИИ (пример)" : "Заключение ИИ"}{" "}
+          Заключение ИИ{" "}
           <span>
             {submission.score !== null
               ? `${submission.score}${demo ? " / 100" : submission.maxScore != null ? ` / ${submission.maxScore}` : ""}`
@@ -117,16 +117,16 @@ export function SubmissionModal({
                 "Автоматическая проверка не завершилась. Этот статус не является оценкой качества работы."
               : result?.conclusion || detail?.ai_conclusion || "Заключение пока отсутствует."
             : submission.score === null
-              ? "Пример работы без оценки. Серверная проверка пока не подключена."
+              ? "Оценка пока не выставлена."
               : submission.score < 70
                 ? "Основные требования выполнены частично. Необходимо дополнить описание алгоритма и добавить выводы."
                 : "Работа соответствует основным критериям. Структура отчёта и реализация алгоритма корректны. Рекомендуется проверить оформление выводов."}
         </p>
-        <small>
-          {demo
-            ? "Тестовые данные, не анализ файла. Решение и комментарий сохраняются только до перезагрузки."
-            : "Автоматическая проверка предварительная. Окончательное решение принимает преподаватель."}
-        </small>
+        {!demo && (
+          <small>
+            Автоматическая проверка предварительная. Окончательное решение принимает преподаватель.
+          </small>
+        )}
       </div>
       {demo ? (
         <CriteriaAssessment score={submission.score} />

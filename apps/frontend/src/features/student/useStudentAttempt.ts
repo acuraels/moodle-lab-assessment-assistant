@@ -103,7 +103,7 @@ export function useStudentAttempt(notify: (message: string) => void) {
         setHistoryRevision((value) => value + 1);
         setState({ key: `${attempt.id}:${pollRevision}`, attempt });
         notify(
-          "Работа сохранена на сервере. Ожидаем состояние автоматической проверки.",
+          "Работа загружена. Проверка началась.",
         );
       },
     );
