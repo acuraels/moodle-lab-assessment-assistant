@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     ollama_url: str = Field(default="http://127.0.0.1:11434", alias="OLLAMA_URL")
     ollama_model: str = Field(default="qwen3:4b-instruct-2507-q4_K_M", alias="OLLAMA_MODEL")
     ml_token: str = Field(default="", alias="ML_TOKEN")
+    code_runner_url: str = Field(default="", alias="CODE_RUNNER_URL")
+    code_runner_token: str = Field(default="", alias="CODE_RUNNER_TOKEN", repr=False)
     ollama_timeout_seconds: float = Field(default=180, gt=0, le=1800, alias="ML_MODEL_TIMEOUT_SECONDS")
     queue_timeout_seconds: float = Field(default=5, gt=0, le=60, alias="ML_QUEUE_TIMEOUT_SECONDS")
     upload_timeout_seconds: float = Field(default=120, gt=0, le=600, alias="ML_UPLOAD_TIMEOUT_SECONDS")
@@ -36,4 +38,8 @@ class Settings(BaseSettings):
             raise ValueError("Output reserve must be smaller than the context window")
         if not self.ollama_url.startswith(("http://", "https://")):
             raise ValueError("OLLAMA_URL must be an HTTP(S) address")
+        if self.code_runner_url and not self.code_runner_url.startswith(("http://", "https://")):
+            raise ValueError("CODE_RUNNER_URL must be an HTTP(S) address")
+        if self.code_runner_url and len(self.code_runner_token) < 32:
+            raise ValueError("CODE_RUNNER_TOKEN needs at least 32 characters when the runner is enabled")
         return self

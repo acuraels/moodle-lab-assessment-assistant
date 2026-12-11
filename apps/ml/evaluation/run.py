@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-"""Serial synthetic grading evaluation with real Ollama and fixture text extraction.
+"""Serial grading evaluation with fixture text or real generated DOCX extraction.
 
 Expected answers are read only by the comparison function; model input contains
-only the fixture's EvaluationRequest and submission_text. This runner does not
-exercise PDF/DOCX parsing, backend queues, persistence, or frontend rendering.
+only the selected teacher rubric, EvaluationRequest and submission_text. DOCX
+mode exercises document parsing; backend queues, persistence and UI are excluded.
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
+import copy
 from datetime import datetime, timezone
 import hashlib
 import inspect
+from io import BytesIO
 import json
 import math
 import os
@@ -27,7 +29,7 @@ from assessment_contract.schemas import EvaluationRequest
 from ml_service import pipeline
 from ml_service.config import Settings
 from ml_service.errors import EvaluationFailure
-from ml_service.extraction import DocumentInput, TXT
+from ml_service.extraction import DOCX, DocumentInput, TXT
 from ml_service.pipeline import Evaluator
 
 
@@ -114,6 +116,8 @@ def summarize(records: list[dict], planned: int) -> dict:
                         if value is not None]
     durations = sorted(row["duration_seconds"] for row in records)
     checks = [row["comparison"]["passed"] for row in valid]
+    numeric_valid = [row for row in valid if row["comparison"]["overall_absolute_error"] is not None]
+    qualitative_valid = [row for row in valid if row.get("expected_mode") == "qualitative"]
     return {
         "planned_cases_including_repeats": planned,
         "completed_cases": len(records),
@@ -123,6 +127,10 @@ def summarize(records: list[dict], planned: int) -> dict:
         "agreement_rate_over_all_completed": sum(checks) / len(records) if records else None,
         "agreement_rate_over_valid_results": sum(checks) / len(valid) if valid else None,
         "result_coverage": len(valid) / planned if planned else None,
+        "numeric_cases_completed": sum(row.get("expected_mode") == "numeric" for row in records),
+        "numeric_agreement_passes": sum(row["comparison"]["passed"] for row in numeric_valid),
+        "qualitative_cases_completed": sum(row.get("expected_mode") == "qualitative" for row in records),
+        "qualitative_format_passes": sum(row["comparison"]["passed"] for row in qualitative_valid),
         "numeric_cases_with_measured_error": len(numerical),
         "overall_mae_to_expected_range": sum(numerical) / len(numerical) if numerical else None,
         "criterion_mae_to_expected_range": sum(criterion_errors) / len(criterion_errors) if criterion_errors else None,
@@ -137,6 +145,52 @@ def summarize(records: list[dict], planned: int) -> dict:
 
 async def fixture_text(document: DocumentInput, _: Settings) -> str:
     return document.data.decode("utf-8")
+
+
+def selected_metadata(case: dict, variant: str) -> dict:
+    """Change only teacher rubric JSON; keep task and submission fixed for A/B."""
+    metadata = copy.deepcopy(case["metadata"])
+    if variant != "base":
+        if variant not in case.get("rubric_variants", {}):
+            raise ValueError(f"Case {case['id']} does not define rubric variant {variant}")
+        rubric = case["rubric_variants"][variant]
+        if rubric is None:
+            metadata["materials"].pop("grading_criteria", None)
+        else:
+            metadata["materials"]["grading_criteria"] = {"text": json.dumps(rubric, ensure_ascii=False)}
+    return metadata
+
+
+def rubric_rows(metadata: dict) -> list[dict]:
+    material = metadata["materials"].get("grading_criteria", {})
+    try:
+        rubric = json.loads(material.get("text", ""))
+    except (ValueError, TypeError):
+        return []
+    if not isinstance(rubric, dict):
+        return []
+    rows = rubric.get("criteria", [])
+    return rows if isinstance(rows, list) else []
+
+
+def verification_count(metadata: dict) -> int:
+    return sum(isinstance(row, dict) and row.get("verification") is not None
+               for row in rubric_rows(metadata))
+
+
+def submission_document(case: dict, kind: str) -> DocumentInput:
+    text = case["submission_text"]
+    if kind == "fixture":
+        return DocumentInput(case["id"] + ".txt", TXT, text.encode("utf-8"))
+    if kind != "docx":
+        raise ValueError("Unknown document input mode")
+    from docx import Document
+    document = Document()
+    for line in text.splitlines():
+        document.add_paragraph(line)
+    output = BytesIO()
+    document.save(output)
+    return DocumentInput(case["id"] + ".docx", DOCX, output.getvalue())
 
 
 async def runtime_metadata(url: str, model: str) -> dict:
@@ -177,7 +231,13 @@ async def run(args: argparse.Namespace) -> int:
     if len({case["id"] for case in selected}) != len(selected):
         raise ValueError("Dataset contains duplicate IDs")
     # Validate request inputs before making any model call. Labels are separate.
-    requests = {case["id"]: EvaluationRequest.model_validate(case["metadata"]) for case in selected}
+    variant = getattr(args, "rubric_variant", "base")
+    document_input = getattr(args, "document_input", "fixture")
+    metadata = {case["id"]: selected_metadata(case, variant) for case in selected}
+    requests = {key: EvaluationRequest.model_validate(value) for key, value in metadata.items()}
+    verifications = {key: verification_count(value) for key, value in metadata.items()}
+    model_requested = any(not rubric_rows(value) or verifications[key] < len(rubric_rows(value))
+                          for key, value in metadata.items())
     settings = Settings(_env_file=None, ollama_url=args.ollama_url, ollama_model=args.model,
                         context_tokens=args.context_tokens, output_tokens=args.output_tokens)
     source = inspect.getsource(pipeline).encode("utf-8")
@@ -194,29 +254,40 @@ async def run(args: argparse.Namespace) -> int:
                     "split": args.split, "case_ids": [case["id"] for case in selected]},
         "configuration": {"model": args.model, "context_tokens": args.context_tokens,
                           "output_tokens": args.output_tokens, "repeat": args.repeat,
+                          "rubric_variant": variant, "document_input": document_input,
                           "review_enabled": getattr(settings, "review_enabled", False),
                           "prompt_version": args.prompt_version,
                           "implementation_prompt_version": getattr(pipeline, "PROMPT_VERSION", None),
                           "pipeline_sha256": hashlib.sha256(source).hexdigest(),
                           "code_sha256": code_sha256},
-        "method": {"real_ollama_generation": True, "extraction": "fixture UTF-8 text; PDF/DOCX parser bypassed",
-                   "expected_labels_sent_to_model": False, "student_code_executed": False,
+        "method": {"real_ollama_generation": model_requested,
+                   "model_generation_requested": model_requested,
+                   "extraction": "generated DOCX through normal isolated extractor" if document_input == "docx" else "fixture UTF-8 text; PDF/DOCX parser bypassed",
+                   "expected_labels_sent_to_model": False,
+                   "student_code_execution_requested": any(verifications.values()),
+                   "student_code_executed": None if any(verifications.values()) else False,
+                   "verification_criteria_per_run": sum(verifications.values()),
+                   "verification_scope": "Declared checks request isolated execution. Completion requires successful service results; a finite test set is not proof of all inputs.",
+                   "model_scope": "Model-backed pipeline; fully verified criteria may bypass model generation.",
                    "evaluation_scope": "synthetic numerical regression, not general grading accuracy"},
         "runtime": await runtime_metadata(args.ollama_url, args.model), "results": [],
         "summary": summarize([], planned),
     }
     save(args.output, report)
-    evaluator = Evaluator(settings, extractor=fixture_text)
+    evaluator = Evaluator(settings, extractor=fixture_text) if document_input == "fixture" else Evaluator(settings)
     try:
         for repeat in range(1, args.repeat + 1):
             for case in selected:
                 print(f"[{len(report['results']) + 1}/{planned}] {case['id']} repeat={repeat}", flush=True)
                 started = time.monotonic()
                 record = {"case_id": case["id"], "split": case["split"], "family": case["family"],
-                          "repeat": repeat, "started_at": utc_now()}
+                          "repeat": repeat, "started_at": utc_now(),
+                          "expected_mode": case.get("expected", {}).get("mode"),
+                          "verification_criteria": verifications[case["id"]],
+                          "submission_text_sha256": hashlib.sha256(case["submission_text"].encode()).hexdigest()}
                 try:
                     actual = await evaluator.evaluate(
-                        requests[case["id"]], DocumentInput(case["id"] + ".txt", TXT, case["submission_text"].encode("utf-8")), {})
+                        requests[case["id"]], submission_document(case, document_input), {})
                     actual_data = actual.model_dump()
                     comparison = compare(actual_data, case["expected"])
                     # Store a valid result and its comparison together. A bad
@@ -260,6 +331,8 @@ def main() -> int:
     parser.add_argument("--context-tokens", type=int, default=8192)
     parser.add_argument("--output-tokens", type=int, default=2048)
     parser.add_argument("--prompt-version", default="unspecified")
+    parser.add_argument("--rubric-variant", choices=("base", "described", "verified"), default="base")
+    parser.add_argument("--document-input", choices=("fixture", "docx"), default="fixture")
     args = parser.parse_args()
     args.output = args.output.expanduser().resolve()
     args.cases = args.cases.expanduser().resolve()

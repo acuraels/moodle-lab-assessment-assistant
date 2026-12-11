@@ -79,6 +79,8 @@ def styles() -> dict[str, ParagraphStyle]:
     )
     return {
         "body": body,
+        "bullet": ParagraphStyle("Bullet", parent=body, leftIndent=12, bulletIndent=0,
+                                 bulletFontName="ReportSans", bulletFontSize=9.4, spaceAfter=5),
         "title": ParagraphStyle("Title", parent=body, fontName="ReportSansBold", fontSize=22,
                                 leading=28, spaceAfter=18, keepWithNext=True),
         "section": ParagraphStyle("Section", parent=body, fontName="ReportSansBold", fontSize=14,
@@ -106,7 +108,10 @@ def table(lines: list[str], source: Path, style: dict, width: float) -> LongTabl
         fractions = [0.43, 0.19, 0.19, 0.19]
     else:
         fractions = [1 / len(header)] * len(header)
-    data = [[Paragraph(inline(value, source, code_size=7.1), style["head" if index == 0 else "cell"])
+    header_style = style["head"]
+    if len(header) >= 6:
+        header_style = ParagraphStyle("CompactHeader", parent=header_style, fontSize=7.0, leading=9.2)
+    data = [[Paragraph(inline(value, source, code_size=7.1), header_style if index == 0 else style["cell"])
              for value in row] for index, row in enumerate([header, *body])]
     result = LongTable(data, colWidths=[width * fraction for fraction in fractions], repeatRows=1,
                        hAlign="LEFT", spaceBefore=3, spaceAfter=13)
@@ -154,6 +159,9 @@ def build(source: Path, output: Path, font_directory: Path) -> None:
             while index < len(lines) and lines[index].strip().startswith("|"):
                 index += 1
             story.append(table(lines[start:index], source, style, document.width))
+        elif line.startswith("- "):
+            story.append(Paragraph(inline(line[2:], source), style["bullet"], bulletText="•"))
+            index += 1
         else:
             paragraph = []
             while index < len(lines) and lines[index].strip() and not lines[index].startswith(("#", "|")):

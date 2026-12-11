@@ -80,6 +80,8 @@ services:
       ML_CONTEXT_TOKENS: ${ML_CONTEXT_TOKENS:-8192}
       ML_MODEL_TIMEOUT_SECONDS: ${ML_MODEL_TIMEOUT_SECONDS:-180}
       ML_TOKENIZER_PATH: ${ML_TOKENIZER_PATH:-}
+      CODE_RUNNER_URL: ${CODE_RUNNER_URL:-}
+      CODE_RUNNER_TOKEN: ${CODE_RUNNER_TOKEN:-}
     mem_limit: 2g
     volumes:
       - ml_tokenizer_cache:/opt/ml-tokenizer

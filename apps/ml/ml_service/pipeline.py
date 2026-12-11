@@ -14,10 +14,23 @@ from assessment_contract.rubric import parse_rubric, validate_result_for_rubric
 from ml_service.config import Settings
 from ml_service.errors import EvaluationFailure
 from ml_service.extraction import DocumentInput, extract_isolated
-from ml_service.grounding import GroundedAssessment, GroundingError, validate_and_adapt
+from ml_service.grounding import GroundedAssessment, GroundingError, validate_and_adapt, validate_criteria
 from ml_service.prompts import PROMPT_VERSION, build_messages, correction_message
 
 logger = logging.getLogger(__name__)
+
+CHECK_FINDINGS = {
+    "value_mismatch": "возвращаемое значение не совпало с ожидаемым",
+    "exception_mismatch": "тип исключения не совпал с требованием",
+    "unexpected_exception": "получено исключение вместо значения",
+    "expected_exception": "ожидаемое исключение не возникло",
+    "missing_function": "требуемая функция не найдена",
+    "output_limit": "превышен лимит вывода программы",
+    "invalid_return": "результат функции имеет неподдерживаемый тип или размер",
+    "module_error": "ошибка при подготовке функций к проверке",
+    "timeout": "истёк лимит времени проверки",
+    "resource_limit": "превышен лимит ресурсов проверки",
+}
 
 
 def ollama_output_schema(*, numeric: bool = False, criterion_count: int | None = None) -> dict:
@@ -62,15 +75,24 @@ def check_context(messages: list[dict[str, str]], settings: Settings, tokenizer:
 
 class Evaluator:
     def __init__(self, settings: Settings, *, client: httpx.AsyncClient | None = None,
-                 extractor: Callable[[DocumentInput, Settings], Awaitable[str]] = extract_isolated):
+                 extractor: Callable[[DocumentInput, Settings], Awaitable[str]] = extract_isolated,
+                 code_runner=None):
         self.settings = settings
         self.client = client or httpx.AsyncClient(base_url=settings.ollama_url.rstrip("/"), trust_env=False)
         self._owns_client = client is None
         self.extractor = extractor
+        self.code_runner = code_runner
+        self._owns_runner = False
+        if self.code_runner is None and settings.code_runner_url:
+            from ml_service.code_checks import HttpCodeRunner
+            self.code_runner = HttpCodeRunner(settings.code_runner_url, settings.code_runner_token)
+            self._owns_runner = True
         self.gate = asyncio.Semaphore(1)
         self.tokenizer = Tokenizer.from_file(str(settings.tokenizer_path)) if settings.tokenizer_path is not None else None
 
     async def close(self) -> None:
+        if self._owns_runner:
+            await self.code_runner.close()
         if self._owns_client:
             await self.client.aclose()
 
@@ -105,43 +127,94 @@ class Evaluator:
                 rubric = parse_rubric(rubric_text)
             except ValueError as exc:
                 raise EvaluationFailure("INVALID_RUBRIC", "Числовые критерии имеют некорректный формат. Исправьте названия и максимальные баллы.") from exc
-            base_messages = build_messages(metadata, text, materials, rubric)
-            messages = base_messages
-            numeric = rubric is not None
-            for attempt in range(2):
-                check_context(messages, self.settings, self.tokenizer)
-                try:
-                    raw = await self._generate(messages, numeric=numeric, criterion_count=len(rubric) if numeric else None)
-                    data = json.loads(raw)
-                    if numeric:
-                        result = validate_and_adapt(data, rubric, text)
-                    else:
-                        result = EvaluationResult.model_validate(data)
-                        validate_result_for_rubric(result, None)
-                        limitation = "Числовая оценка не выставлялась: явная структурированная шкала с максимумами не задана."
-                        if limitation not in result.conclusion:
-                            data["conclusion"] = result.conclusion.rstrip() + " " + limitation
-                            result = EvaluationResult.model_validate(data)
-                    validate_result_for_rubric(result, rubric)
-                    logger.info("evaluation_finished attempt_id=%r duration_seconds=%.3f model_calls=%d prompt_version=%s", metadata.attempt_id, time.monotonic() - started, attempt + 1, PROMPT_VERSION)
-                    return result
-                except (ValidationError, ValueError, TypeError, KeyError, EvaluationFailure) as exc:
-                    if isinstance(exc, EvaluationFailure) and exc.code != "MODEL_INVALID_RESPONSE":
-                        raise
-                    hint = str(exc) if isinstance(exc, GroundingError) else "invalid_result"
-                    if isinstance(exc, json.JSONDecodeError):
-                        hint = "invalid_json"
-                    logger.warning("assessment_validation_failed attempt_id=%r call=%d code=%s", metadata.attempt_id, attempt + 1, hint)
-                    if attempt == 0:
-                        messages = base_messages + [correction_message(hint, numeric=numeric)]
-                    else:
-                        raise EvaluationFailure("MODEL_INVALID_RESPONSE", "Модель не смогла вернуть корректный результат проверки.", status=502) from None
-            raise AssertionError("unreachable")
+            if rubric is None:
+                result = await self._evaluate_model(metadata, text, materials, None)
+            else:
+                result = await self._evaluate_numeric(metadata, text, materials, rubric)
+            logger.info("evaluation_finished attempt_id=%r duration_seconds=%.3f prompt_version=%s",
+                        metadata.attempt_id, time.monotonic() - started, PROMPT_VERSION)
+            return result
         except EvaluationFailure as exc:
             logger.warning("evaluation_failed attempt_id=%r code=%s duration_seconds=%.3f", metadata.attempt_id, exc.code, time.monotonic() - started)
             raise
         finally:
             self.gate.release()
+
+    async def _evaluate_numeric(self, metadata, text, materials, rubric) -> EvaluationResult:
+        verified = [i for i, row in enumerate(rubric) if row.verification is not None]
+        if not verified:
+            data = await self._evaluate_model(metadata, text, materials, rubric)
+            return validate_result_for_rubric(validate_and_adapt(data, rubric, text), rubric)
+        if self.code_runner is None:
+            raise EvaluationFailure("CODE_RUNNER_NOT_CONFIGURED",
+                                    "Для критериев с автотестами не настроен изолированный сервис проверки.", status=503)
+        from ml_service.code_checks import extract_python_source
+        source = extract_python_source(text)
+        summaries = await self.code_runner.verify(source, [rubric[i].verification for i in verified])
+        if len(summaries) != len(verified):
+            raise EvaluationFailure("CODE_RUNNER_INVALID_RESPONSE", "Сервис автотестов вернул неполный результат.", status=502)
+        rows = {}
+        for index, summary in zip(verified, summaries, strict=True):
+            official = rubric[index]
+            total = len(official.verification.cases)
+            if (isinstance(summary.passed, bool) or not isinstance(summary.passed, int)
+                    or summary.total != total or not 0 <= summary.passed <= total):
+                raise EvaluationFailure("CODE_RUNNER_INVALID_RESPONSE", "Некорректные счётчики результатов автотестов.", status=502)
+            passed = summary.passed == total
+            comment = (f"Изолированные автотесты функции {official.verification.function}: "
+                       f"пройдено {summary.passed} из {total}. ")
+            comment += "Все проверки этого критерия пройдены." if passed else "Не все проверки этого критерия пройдены."
+            if summary.failures:
+                reasons = list(dict.fromkeys(CHECK_FINDINGS.get(reason, "проверка не пройдена")
+                                             for reason in summary.failures))
+                comment += " Причины: " + "; ".join(reasons[:3]) + "."
+            rows[index] = {"criterion_index": index, "evidence": [source[:1800]],
+                           "comment": comment, "verdict": "met" if passed else "not_met",
+                           "score": official.max_score if passed else 0}
+        remaining = [i for i in range(len(rubric)) if i not in rows]
+        if remaining:
+            # The LLM only sees the still-unassessed criteria. It cannot change
+            # test verdicts, receive expected answers, or award their marks again.
+            draft = await self._evaluate_model(metadata, text, materials, [rubric[i] for i in remaining])
+            for index, row in zip(remaining, draft["criteria"], strict=True):
+                rows[index] = {**row, "criterion_index": index}
+        result = validate_and_adapt({"criteria": [rows[i] for i in range(len(rubric))]}, rubric, text,
+                                    executed_criteria=frozenset(verified))
+        return validate_result_for_rubric(result, rubric)
+
+    async def _evaluate_model(self, metadata, text, materials, rubric):
+        base_messages = build_messages(metadata, text, materials, rubric)
+        messages = base_messages
+        numeric = rubric is not None
+        for attempt in range(2):
+            check_context(messages, self.settings, self.tokenizer)
+            try:
+                raw = await self._generate(messages, numeric=numeric, criterion_count=len(rubric) if numeric else None)
+                data = json.loads(raw)
+                if numeric:
+                    validate_criteria(data, rubric, text)
+                else:
+                    result = EvaluationResult.model_validate(data)
+                    validate_result_for_rubric(result, None)
+                    limitation = "Числовая оценка не выставлялась: явная структурированная шкала с максимумами не задана."
+                    if limitation not in result.conclusion:
+                        data["conclusion"] = result.conclusion.rstrip() + " " + limitation
+                        result = EvaluationResult.model_validate(data)
+                    validate_result_for_rubric(result, rubric)
+                logger.info("model_assessment_finished attempt_id=%r model_calls=%d", metadata.attempt_id, attempt + 1)
+                return data if numeric else result
+            except (ValidationError, ValueError, TypeError, KeyError, EvaluationFailure) as exc:
+                if isinstance(exc, EvaluationFailure) and exc.code != "MODEL_INVALID_RESPONSE":
+                    raise
+                hint = str(exc) if isinstance(exc, GroundingError) else "invalid_result"
+                if isinstance(exc, json.JSONDecodeError):
+                    hint = "invalid_json"
+                logger.warning("assessment_validation_failed attempt_id=%r call=%d code=%s", metadata.attempt_id, attempt + 1, hint)
+                if attempt == 0:
+                    messages = base_messages + [correction_message(hint, numeric=numeric)]
+                else:
+                    raise EvaluationFailure("MODEL_INVALID_RESPONSE", "Модель не смогла вернуть корректный результат проверки.", status=502) from None
+        raise AssertionError("unreachable")
 
     async def _generate(self, messages: list[dict[str, str]], *, numeric: bool = False, criterion_count: int | None = None) -> str:
         payload = {

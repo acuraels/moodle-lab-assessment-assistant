@@ -91,12 +91,16 @@ def _number(value: Decimal) -> str:
     return result.rstrip("0").rstrip(".") if "." in result else result
 
 
-def validate_and_adapt(
+def validate_criteria(
     assessment: GroundedAssessment | dict,
     rubric: list[RubricCriterion],
     submission: str,
-) -> EvaluationResult:
-    """Validate a complete ordered numeric assessment without inventing a scale."""
+) -> tuple[GroundedAssessment, list[Criterion]]:
+    """Validate rows and quotations, including subsets with a zero maximum.
+
+    A subset may contain only advisory criteria while other criteria carry the
+    marks. The positive overall maximum is checked after all rows are merged.
+    """
     if not rubric:
         raise GroundingError("rubric_required")
     try:
@@ -112,8 +116,6 @@ def validate_and_adapt(
 
     normalized, positions = _normalized_source(submission)
     criteria = []
-    counts = {"met": 0, "partial": 0, "not_met": 0}
-    needs_work = []
     for index, (row, official) in enumerate(zip(draft.criteria, rubric, strict=True)):
         if row.criterion_index != index:
             raise GroundingError("criterion_order", index)
@@ -121,6 +123,8 @@ def validate_and_adapt(
         maximum = Decimal(str(official.max_score))
         if score < 0 or score > maximum:
             raise GroundingError("score_out_of_range", index)
+        if official.scoring == "binary" and score not in (Decimal(0), maximum):
+            raise GroundingError("binary_score_required", index)
         consistent = (
             row.verdict == "met" and score == maximum
             or row.verdict == "not_met" and score == 0
@@ -141,6 +145,21 @@ def validate_and_adapt(
             ))
         except ValidationError:
             raise GroundingError("invalid_criterion", index) from None
+    return draft, criteria
+
+
+def validate_and_adapt(
+    assessment: GroundedAssessment | dict,
+    rubric: list[RubricCriterion],
+    submission: str,
+    *,
+    executed_criteria: frozenset[int] = frozenset(),
+) -> EvaluationResult:
+    """Validate a complete ordered numeric assessment without inventing a scale."""
+    draft, criteria = validate_criteria(assessment, rubric, submission)
+    counts = {"met": 0, "partial": 0, "not_met": 0}
+    needs_work = []
+    for row, official in zip(draft.criteria, rubric, strict=True):
         counts[row.verdict] += 1
         if row.verdict != "met":
             needs_work.append(official.name)
@@ -154,10 +173,18 @@ def validate_and_adapt(
     )
     if needs_work:
         conclusion += " Требуют доработки: " + "; ".join(needs_work) + "."
-    conclusion += (
-        " Проверка основана на извлечённом тексте; код не выполнялся, изображения "
-        "не анализировались. Окончательное решение принимает преподаватель."
-    )
+    if executed_criteria:
+        conclusion += (
+            f" Изолированные автотесты использованы для {len(executed_criteria)} из {len(criteria)} критериев; "
+            "их баллы вычислены по проверкам преподавателя. Прохождение этих тестов не доказывает "
+            "корректность на всех возможных входах. Изображения не анализировались. "
+            "Окончательное решение принимает преподаватель."
+        )
+    else:
+        conclusion += (
+            " Проверка основана на извлечённом тексте; код не выполнялся, изображения "
+            "не анализировались. Окончательное решение принимает преподаватель."
+        )
     try:
         return EvaluationResult(
             score=float(total), max_score=float(maximum),
