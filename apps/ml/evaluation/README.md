@@ -76,13 +76,19 @@ runner передаёт только `metadata` и `submission_text`.
 что комментарий правильно объясняет цитату. Без явно заданных преподавателем
 проверок функции код из работы не выполняется.
 
-После установки ML-пакета и общего контракта:
+После установки ML-пакета и общего контракта задайте `OLLAMA_URL` в текущем
+терминале. Подставьте IPv4 сервера из `tailscale status`. Остальные примеры
+используют ту же переменную.
+
+```sh
+export OLLAMA_URL='http://<WINDOWS_TAILSCALE_IP>:11434'
+```
 
 ```sh
 python apps/ml/evaluation/run.py \
   --split development \
-  --ollama-url http://100.81.179.101:11434 \
-  --model qwen2.5:7b-instruct \
+  --ollama-url "${OLLAMA_URL:?Set OLLAMA_URL}" \
+  --model qwen3:4b-instruct-2507-q4_K_M \
   --prompt-version candidate-1 \
   --output /tmp/grading-development-candidate-1.json
 ```
@@ -97,8 +103,8 @@ docker run --rm --network host --user "$(id -u):$(id -g)" \
   moodle-lab-assessment-ml:latest \
   python /evaluation/run.py \
   --split development \
-  --ollama-url http://100.81.179.101:11434 \
-  --model qwen2.5:7b-instruct \
+  --ollama-url "${OLLAMA_URL:?Set OLLAMA_URL}" \
+  --model qwen3:4b-instruct-2507-q4_K_M \
   --prompt-version candidate-1 \
   --output /results/development.json
 ```
@@ -112,15 +118,26 @@ docker run --rm --network host --user "$(id -u):$(id -g)" \
 - `--split holdout` — отложенные случаи; `--split all` — полный зафиксированный набор.
 - `--case mean_correct --case factorial_correct` — выбранные случаи указанного split.
 - `--repeat 3` — последовательные повторы для проверки стабильности.
-- `--context-tokens 8192 --output-tokens 2048` — явные бюджеты; умолчания такие же.
+- `--context-tokens 16384 --output-tokens 2048` — размер окна и резерв ответа по умолчанию.
 - `--cases /path/to/cases.json` — отдельный следующий набор с той же структурой.
 - `--document-input fixture|docx` — текстовая фикстура либо настоящий DOCX.
 - `--rubric-variant base|described|verified` — вариант преподавательской рубрики
   из нового набора; старый набор поддерживает только `base`.
 
+С учётом 512 токенов на шаблон сообщений для входных данных остаётся 13 824
+токена. Для повторения прежних замеров с окном 8192 укажите `--context-tokens 8192`.
+Увеличивайте окно до `--context-tokens 32768` вручную после проверки видеопамяти.
+
+Параметр `--model` обязателен. Для тега Qwen3 4B из примеров используется
+встроенный оригинальный токенизатор. Свой `tokenizer.json` можно указать через
+переменную окружения `ML_TOKENIZER_PATH`. Этот файл имеет приоритет. Для других
+тегов без файла сервис считает каждый байт UTF-8 за один токен. Скрипт не читает
+`.env`, поэтому передавайте переменную в окружении процесса или контейнера.
+
 Сохраняйте старый и новый Docker-образы под разными тегами перед пересборкой,
 чтобы baseline и candidate действительно использовали разные версии pipeline.
-Для сравнения фиксируйте одну модель, её digest, набор, контекст и число повторов.
+Для сравнения фиксируйте одну модель, её digest, способ подсчёта токенов, набор,
+контекст и число повторов.
 Не вызывайте оба прогона одновременно на одной GPU. Используйте новый путь
 `--output` для каждого запуска: существующий отчёт не перезаписывается.
 
@@ -167,9 +184,9 @@ SHA256 зафиксированного файла:
 python apps/ml/evaluation/run.py \
   --cases apps/ml/evaluation/cases-v2.json \
   --split development --document-input docx --rubric-variant described \
-  --ollama-url http://100.81.179.101:11434 \
-  --model gemma3:12b --prompt-version criterion-scope-candidate \
-  --output /tmp/grading-v2-gemma-described-docx.json
+  --ollama-url "${OLLAMA_URL:?Set OLLAMA_URL}" \
+  --model qwen3:4b-instruct-2507-q4_K_M --prompt-version criterion-scope-candidate \
+  --output /tmp/grading-v2-qwen3-4b-described-docx.json
 ```
 
 Сначала выбирайте вариант по development; после выбора выполняйте holdout без

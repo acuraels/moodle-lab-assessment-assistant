@@ -1,5 +1,7 @@
 import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import httpx
 from pydantic import ValidationError
@@ -9,9 +11,10 @@ from tokenizers.pre_tokenizers import Whitespace
 
 from assessment_contract.schemas import EvaluationRequest, EvaluationResult, MaterialInput
 from ml_service.config import Settings
+from ml_service.context import check_context, input_size, load_tokenizer
 from ml_service.errors import EvaluationFailure
 from ml_service.extraction import PDF, DocumentInput
-from ml_service.pipeline import Evaluator, build_messages, check_context
+from ml_service.pipeline import Evaluator, build_messages
 
 
 REPORT = "def mean(values):\n    return sum(values) / len(values)\n"
@@ -50,15 +53,12 @@ class ContextBudgetTests(unittest.TestCase):
         tokenizer = Tokenizer(WordLevel({"[UNK]": 0, "текст": 1}, unk_token="[UNK]"))
         tokenizer.pre_tokenizer = Whitespace()
         messages = [{"role": "user", "content": "текст " * 1000}]
-        settings = Settings(_env_file=None)
+        settings = Settings(_env_file=None, context_tokens=8192)
         with self.assertRaises(EvaluationFailure):
             check_context(messages, settings)
         check_context(messages, settings, tokenizer)
         with self.assertRaises(EvaluationFailure):
             check_context([{"role": "user", "content": "текст " * 8192}], settings, tokenizer)
-
-    def test_empty_tokenizer_path_uses_conservative_mode(self):
-        self.assertIsNone(Settings(_env_file=None, ML_TOKENIZER_PATH="").tokenizer_path)
 
 
 class PipelineTests(unittest.IsolatedAsyncioTestCase):
@@ -74,6 +74,71 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
         client = httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://ollama")
         self.clients.append(client)
         return Evaluator(Settings(_env_file=None, **config), client=client, extractor=extractor)
+
+    async def test_default_tokenizer_preserves_full_russian_report_and_final_evidence(self):
+        lines = []
+        for day in range(1, 16):
+            lines.extend([f"[Страница {day}]", f"Наблюдения за {day} июня."])
+            for hour in range(8, 14):
+                humidity = 42 + (day + hour) % 7
+                lines.append(
+                    f"В {hour} часов влажность воздуха у входа составила {humidity} %, "
+                    f"а над грядкой достигла {humidity + 3} %. "
+                    "После проветривания повторили замер в обеих точках. "
+                    "Для расчёта среднего использовали данные двух датчиков."
+                )
+        quote = "Итоговый код серии ЯСЕНЬ-863."
+        lines.append(quote)
+        report = "\n".join(lines)
+        document = DocumentInput("lab.pdf", PDF, report.encode())
+        meta = metadata(True)
+        meta.materials["grading_criteria"] = MaterialInput(
+            text='{"criteria":[{"name":"Итоговый код серии","max_score":10}]}')
+        calls = []
+
+        def handler(request):
+            calls.append(json.loads(request.content))
+            return response(grounded_result(score=10, verdict="met", quote=quote, comment="Код указан."))
+
+        evaluator = self.evaluator(handler, ML_TOKENIZER_PATH="")
+        self.assertIsNotNone(evaluator.tokenizer)
+        budget = 16384 - evaluator.settings.output_tokens - evaluator.settings.context_margin_tokens
+        self.assertGreater(len(document.data), budget)
+        actual = await evaluator.evaluate(meta, document, {})
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0]["options"]["num_ctx"], 16384)
+        self.assertLessEqual(input_size(calls[0]["messages"], evaluator.tokenizer), budget)
+        self.assertIn(report, calls[0]["messages"][1]["content"])
+        self.assertEqual(actual.score, 10)
+        self.assertIn(f"строки извлечённого текста {len(lines)}", actual.criteria[0].comment)
+        self.assertIn(quote, actual.criteria[0].comment)
+
+    def test_explicit_tokenizer_overrides_default_without_truncation_or_padding(self):
+        tokenizer = Tokenizer(WordLevel({"[UNK]": 0, "текст": 1}, unk_token="[UNK]"))
+        tokenizer.pre_tokenizer = Whitespace()
+        tokenizer.enable_truncation(max_length=2)
+        tokenizer.enable_padding(length=5)
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "tokenizer.json"
+            tokenizer.save(str(path))
+            evaluator = self.evaluator(self.fail, ML_TOKENIZER_PATH=str(path))
+        self.assertEqual(evaluator.tokenizer.encode("текст " * 3).ids, [1, 1, 1])
+        with self.assertRaises(EvaluationFailure) as caught:
+            check_context([{"role": "user", "content": "текст " * 16384}],
+                          evaluator.settings, evaluator.tokenizer)
+        self.assertEqual(caught.exception.code, "CONTEXT_TOO_LARGE")
+
+    def test_invalid_explicit_tokenizer_path_fails_at_startup(self):
+        with TemporaryDirectory() as folder, self.assertRaisesRegex(ValueError, "ML_TOKENIZER_PATH"):
+            self.evaluator(self.fail, ML_TOKENIZER_PATH=str(Path(folder) / "missing.json"))
+
+    def test_other_model_without_explicit_tokenizer_uses_byte_limit(self):
+        evaluator = self.evaluator(self.fail, OLLAMA_MODEL="other:latest", ML_TOKENIZER_PATH="")
+        self.assertIsNone(evaluator.tokenizer)
+        with self.assertRaises(EvaluationFailure) as caught:
+            check_context([{"role": "user", "content": "текст " * 1400}],
+                          evaluator.settings, evaluator.tokenizer)
+        self.assertEqual(caught.exception.code, "CONTEXT_TOO_LARGE")
 
     async def test_no_rubric_returns_qualitative_feedback_in_one_call(self):
         calls = []
@@ -226,17 +291,21 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_correction_context_is_checked_before_second_model_call(self):
         calls = []
-        document = DocumentInput("lab.pdf", PDF, b"x" * 3000)
+        document = DocumentInput("lab.pdf", PDF, b"1 " * 1250)
         meta = metadata()
         initial = build_messages(meta, document.data.decode(),
                                  {"grading_criteria": meta.materials["grading_criteria"].text}, None)
-        defaults = Settings(_env_file=None)
-        exact_budget = sum(len(row["content"].encode("utf-8")) for row in initial) + defaults.output_tokens + defaults.context_margin_tokens
+
         def handler(request):
             calls.append(request)
             return response("not json")
+
+        defaults = Settings(_env_file=None, ML_TOKENIZER_PATH="")
+        prompt_tokens = input_size(initial, load_tokenizer(defaults))
+        exact_budget = prompt_tokens + defaults.output_tokens + defaults.context_margin_tokens
+        evaluator = self.evaluator(handler, ML_TOKENIZER_PATH="", context_tokens=exact_budget)
         with self.assertRaises(EvaluationFailure) as caught:
-            await self.evaluator(handler, context_tokens=exact_budget).evaluate(meta, document, {})
+            await evaluator.evaluate(meta, document, {})
         self.assertEqual(caught.exception.code, "CONTEXT_TOO_LARGE")
         self.assertEqual(len(calls), 1)
 
@@ -259,8 +328,9 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_over_budget_never_calls_model(self):
         calls = []
+        document = DocumentInput("lab.pdf", PDF, b"1 " * 90_000)
         with self.assertRaises(EvaluationFailure) as caught:
-            await self.evaluator(lambda request: calls.append(request)).evaluate(metadata(), DocumentInput("lab.pdf", PDF, b"x" * 20_000), {})
+            await self.evaluator(lambda request: calls.append(request)).evaluate(metadata(), document, {})
         self.assertEqual(caught.exception.code, "CONTEXT_TOO_LARGE")
         self.assertEqual(calls, [])
 

@@ -27,7 +27,7 @@ import httpx
 
 from assessment_contract.schemas import EvaluationRequest
 from ml_service import pipeline
-from ml_service.config import Settings
+from ml_service.config import DEFAULT_CONTEXT_TOKENS, Settings
 from ml_service.errors import EvaluationFailure
 from ml_service.extraction import DOCX, DocumentInput, TXT
 from ml_service.pipeline import Evaluator
@@ -328,7 +328,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True, help="New JSON report path outside the repository")
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--case", action="append", help="Case ID; may be supplied multiple times")
-    parser.add_argument("--context-tokens", type=int, default=8192)
+    parser.add_argument("--context-tokens", type=int, default=DEFAULT_CONTEXT_TOKENS)
     parser.add_argument("--output-tokens", type=int, default=2048)
     parser.add_argument("--prompt-version", default="unspecified")
     parser.add_argument("--rubric-variant", choices=("base", "described", "verified"), default="base")

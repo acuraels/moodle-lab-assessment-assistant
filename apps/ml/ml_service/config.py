@@ -3,10 +3,13 @@ from pathlib import Path
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+DEFAULT_OLLAMA_MODEL = "qwen3:4b-instruct-2507-q4_K_M"
+DEFAULT_CONTEXT_TOKENS = 16384
+
 
 class Settings(BaseSettings):
     ollama_url: str = Field(default="http://127.0.0.1:11434", alias="OLLAMA_URL")
-    ollama_model: str = Field(default="qwen3:4b-instruct-2507-q4_K_M", alias="OLLAMA_MODEL")
+    ollama_model: str = Field(default=DEFAULT_OLLAMA_MODEL, alias="OLLAMA_MODEL")
     ml_token: str = Field(default="", alias="ML_TOKEN")
     code_runner_url: str = Field(default="", alias="CODE_RUNNER_URL")
     code_runner_token: str = Field(default="", alias="CODE_RUNNER_TOKEN", repr=False)
@@ -19,13 +22,17 @@ class Settings(BaseSettings):
     max_document_chars: int = Field(default=200_000, gt=0, le=1_000_000, alias="ML_MAX_DOCUMENT_CHARS")
     max_pages: int = Field(default=100, gt=0, le=1000, alias="ML_MAX_PAGES")
     max_docx_uncompressed_bytes: int = Field(default=32 * 1024 * 1024, gt=0, alias="ML_MAX_DOCX_UNCOMPRESSED_BYTES")
-    context_tokens: int = Field(default=8192, ge=4096, le=32768, alias="ML_CONTEXT_TOKENS")
+    context_tokens: int = Field(default=DEFAULT_CONTEXT_TOKENS, ge=4096, le=32768, alias="ML_CONTEXT_TOKENS")
     output_tokens: int = Field(default=2048, ge=256, le=8192, alias="ML_OUTPUT_TOKENS")
     context_margin_tokens: int = Field(default=512, ge=256, alias="ML_CONTEXT_MARGIN_TOKENS")
     tokenizer_path: Path | None = Field(default=None, alias="ML_TOKENIZER_PATH")
     max_response_bytes: int = Field(default=512 * 1024, ge=1024, le=2 * 1024 * 1024, alias="ML_MAX_RESPONSE_BYTES")
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", populate_by_name=True)
+
+    @property
+    def input_tokens(self) -> int:
+        return self.context_tokens - self.output_tokens - self.context_margin_tokens
 
     @field_validator("tokenizer_path", mode="before")
     @classmethod
@@ -34,7 +41,7 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_budget(self):
-        if self.output_tokens + self.context_margin_tokens >= self.context_tokens:
+        if self.input_tokens <= 0:
             raise ValueError("Output reserve must be smaller than the context window")
         if not self.ollama_url.startswith(("http://", "https://")):
             raise ValueError("OLLAMA_URL must be an HTTP(S) address")

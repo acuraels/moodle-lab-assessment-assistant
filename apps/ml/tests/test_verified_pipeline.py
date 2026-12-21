@@ -142,6 +142,27 @@ class VerifiedPipelineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.calls), 2)
         runner.verify.assert_awaited_once()
 
+    async def test_long_report_runs_checks_once_and_hides_answers_in_every_part(self):
+        rows = criteria()
+        rows.insert(1, {"name": "Пояснение", "max_score": 3, "scoring": "binary"})
+        runner = SimpleNamespace(verify=AsyncMock(return_value=[summary(0, 1), summary(2, 2)]))
+        def payload(_):
+            if "selections" in self.calls[-1]["format"]["properties"]:
+                return {"selections": [{"criterion_index": 0, "block_ids": [1]}]}
+            return draft()
+        evaluator = self.evaluator(runner, payload)
+        document = DocumentInput("report.docx", DOCX, (REPORT + "\nПояснение формулы среднего. " * 3000).encode())
+        result = await evaluator.evaluate(metadata(rows), document, {})
+        runner.verify.assert_awaited_once()
+        self.assertGreaterEqual(len(self.calls), 3)
+        for call in self.calls:
+            prompt = call["messages"][1]["content"]
+            self.assertNotIn('"verification"', prompt)
+            self.assertNotIn("123456", prompt)
+            self.assertNotIn("Пустой список", prompt)
+        self.assertEqual([row.score for row in result.criteria], [0, 3, 6])
+        self.assertIn("фрагмент", result.conclusion)
+
     async def test_mixed_assessment_allows_zero_maximum_model_subset(self):
         rows = criteria()
         rows.insert(1, {"name": "Пояснение без баллов", "max_score": 0,

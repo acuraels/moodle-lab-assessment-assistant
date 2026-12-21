@@ -1,0 +1,6 @@
+Qwen3-4B-Instruct-2507 tokenizer from Qwen, distributed under Apache 2.0.
+See LICENSE.txt for the license. The original JSON is stored unchanged
+inside qwen3-4b-instruct-2507.tokenizer.json.gz (gzip level 9, mtime 0).
+
+https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507/resolve/1b4199c4f36b0cef378bfb12390c18780c18af4c/tokenizer.json
+SHA-256 (uncompressed) aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4

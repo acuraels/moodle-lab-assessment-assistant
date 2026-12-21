@@ -5,27 +5,27 @@ Ollama с моделью на Windows. ML-сервис извлекает тек
 запрос и проверяет оценку на CPU. На Linux GPU не требуется. Windows выполняет
 генерацию на своей видеокарте.
 
-Адрес Windows в этой конфигурации — `100.81.179.101`, Linux — `100.88.177.48`.
-ML доступен backend по внутреннему адресу `http://ml:8001`; Ollama — по
-`http://100.81.179.101:11434`. Автоматические тесты со заглушками не подтверждают
-доступность удалённой машины и реальную генерацию.
+Выполните `tailscale ip -4` на каждой машине. В командах ниже замените
+`<WINDOWS_TAILSCALE_IP>` адресом Windows-сервера, а `<LINUX_TAILSCALE_IP>`
+адресом Linux-клиента. Храните реальные адреса в локальном `.env`. Внутри
+Compose backend обращается к ML по адресу `http://ml:8001`.
 
 ## 1. Подготовить Ollama на Windows
 
 Нужны Tailscale и [Ollama для Windows](https://docs.ollama.com/windows).
 Python и код ML-сервиса на Windows для этой схемы не требуются.
-Проверьте, что `tailscale status` показывает адрес `100.81.179.101`.
+Проверьте, что в выводе `tailscale status` на Linux виден Windows-сервер.
 
 Если Ollama уже запущена из трея, завершите её перед запуском отдельного
 `ollama serve`: новый процесс должен получить новый адрес прослушивания.
 В PowerShell:
 
 ```powershell
-$env:OLLAMA_HOST = '100.81.179.101:11434'
+$env:OLLAMA_HOST = '<WINDOWS_TAILSCALE_IP>:11434'
 $env:OLLAMA_NO_CLOUD = '1'
 $env:OLLAMA_NUM_PARALLEL = '1'
 $env:OLLAMA_MAX_LOADED_MODELS = '1'
-$env:OLLAMA_CONTEXT_LENGTH = '8192'
+$env:OLLAMA_CONTEXT_LENGTH = '16384'
 # Необязательно: OLLAMA_MODELS задаёт каталог весов вне репозитория.
 ollama serve
 ```
@@ -33,10 +33,10 @@ ollama serve
 Оставьте терминал открытым. Во втором PowerShell проверьте установленные модели:
 
 ```powershell
-$env:OLLAMA_HOST = '100.81.179.101:11434'
+$env:OLLAMA_HOST = '<WINDOWS_TAILSCALE_IP>:11434'
 ollama list
 ollama --version
-Invoke-RestMethod 'http://100.81.179.101:11434/api/tags'
+Invoke-RestMethod "http://$env:OLLAMA_HOST/api/tags"
 ```
 
 Текущая конфигурация использует `qwen3:4b-instruct-2507-q4_K_M` с описаниями
@@ -46,13 +46,25 @@ Invoke-RestMethod 'http://100.81.179.101:11434/api/tags'
 ollama pull qwen3:4b-instruct-2507-q4_K_M
 ```
 
-При контексте 8192 Ollama сообщила для 4B `size_vram=4134745216` байт
-(3,85 GiB), с полной загрузкой модели на GPU. В момент замера была загружена
-только эта модель. Замер сделан на карте с 16 ГБ VRAM; физическая карта с 8 ГБ
-ещё не проверена. Для целевого ограничения до 8 ГБ выбран этот вариант:
-14B при том же контексте занимала 10,05 GiB и остаётся ориентиром качества.
-Одновременно держите загруженной одну модель и выполняйте одну генерацию;
-после сравнительных прогонов выгружайте прежнюю модель через `ollama stop <имя>`.
+По умолчанию окно контекста составляет **16 384 токена**. На Windows с Ollama
+`0.19.0` и картой на 16 ГБ после короткого запроса к Qwen3 4B поле `size_vram`
+в `/api/ps` показывало 5,001 GiB при окне `16384` и 7,261 GiB при `32768`.
+Такие же значения Ollama сообщила после обработки синтетических отчётов
+на 75 страницах по частям и на 61 странице целиком соответственно.
+Это показания для загруженной модели. Пиковый расход памяти и работу на
+физической карте с 8 ГБ пока не проверяли.
+
+Для длинных отчётов окно можно увеличить вручную до `32768`. Сначала проверьте
+доступную видеопамять. Задайте `ML_CONTEXT_TOKENS=32768` в корневом `.env` на
+Linux и пересоздайте ML-контейнер. ML передаёт это значение Ollama в каждом
+запросе как `options.num_ctx`. После пробной проверки документа посмотрите, сколько памяти
+занимает загруженная модель, командой `Invoke-RestMethod "http://$env:OLLAMA_HOST/api/ps"`.
+
+В прежнем сравнении при окне `8192` Ollama сообщила для 4B
+`size_vram=4134745216` байт (3,85 GiB). Модель целиком размещалась на GPU
+и была единственной загруженной. Модель 14B при том же окне занимала 10,05 GiB.
+Одновременно держите загруженной одну модель и выполняйте одну генерацию.
+После сравнительных прогонов выгружайте прежнюю модель через `ollama stop <имя>`.
 Сравнение моделей, проверок функций и его ограничения — в
 [отчёте от 11 декабря](ml-grading-evaluation-2026-12-11.md).
 Имя установленной модели должно точно совпадать с
@@ -64,7 +76,7 @@ Firewall. Если порт блокируется, создайте узкое 
 с правами администратора:
 
 ```powershell
-New-NetFirewallRule -DisplayName 'Ollama from ML Linux via Tailscale' -Direction Inbound -Action Allow -Protocol TCP -LocalAddress 100.81.179.101 -LocalPort 11434 -RemoteAddress 100.88.177.48
+New-NetFirewallRule -DisplayName 'Ollama from ML Linux via Tailscale' -Direction Inbound -Action Allow -Protocol TCP -LocalAddress '<WINDOWS_TAILSCALE_IP>' -LocalPort 11434 -RemoteAddress '<LINUX_TAILSCALE_IP>'
 ```
 
 Ollama слушает только Tailscale-IP; открывать порт на публичном роутере не нужно.
@@ -79,12 +91,13 @@ JWT/LTI-секреты и имя PostgreSQL volume:
 
 ```dotenv
 ML_URL=http://ml:8001
-OLLAMA_URL=http://100.81.179.101:11434
+OLLAMA_URL=http://<WINDOWS_TAILSCALE_IP>:11434
 OLLAMA_MODEL=qwen3:4b-instruct-2507-q4_K_M
 ML_TOKEN=
 ML_BIND_ADDRESS=127.0.0.1
 ML_PORT=8001
-ML_CONTEXT_TOKENS=8192
+ML_CONTEXT_TOKENS=16384
+ML_TOKENIZER_PATH=
 ML_TIMEOUT_SECONDS=540
 ML_MAX_ATTEMPTS=2
 ML_RETRY_DELAY_SECONDS=10
@@ -139,8 +152,13 @@ docker compose exec -T backend python -c 'import os,urllib.request; u=os.environ
 Docker → Tailscale. Команды не выводят секреты. Backend продолжает обслуживать
 историю и решения преподавателя при недоступной модели.
 
-По умолчанию действует консервативная проверка размера контекста; точный локальный
-tokenizer и ограничения описаны в [ML README](../apps/ml/README.md).
+Для `qwen3:4b-instruct-2507-q4_K_M` оставьте `ML_TOKENIZER_PATH` пустым.
+Оригинальный токенизатор входит в образ ML. При обновлении проверьте, не осталось
+ли в `.env` старое значение `ML_CONTEXT_TOKENS=8192`. При окне `16384` на запрос
+доступно 13 824 токена с учётом резерва 2048 на ответ и 512 на шаблон сообщений.
+При превышении этого лимита сервис может обработать до четырёх частей отчёта.
+В итоговом заключении будет указано, что использовались выбранные фрагменты.
+Подробнее о [подсчёте контекста](../apps/ml/README.md#подсчёт-контекста).
 
 ### Таймаут при одновременно включённой Amnezia
 
@@ -148,23 +166,24 @@ tokenizer и ограничения описаны в [ML README](../apps/ml/REA
 Если `curl` зависает, сначала проверьте маршрут на Linux:
 
 ```sh
-ip -4 route get 100.81.179.101
+windows_ip='<WINDOWS_TAILSCALE_IP>'
+ip -4 route get "$windows_ip"
 ip -4 rule show
 ip -4 route show table 52
 ```
 
 На тестовом Linux правило Amnezia с приоритетом `219` направляло запросы через
 `amnezia_awg`, опережая правило Tailscale `5270`. В таблице `52` уже был правильный
-маршрут `100.81.179.101 dev tailscale0`. Для этой конфигурации помогло временное
+маршрут `<WINDOWS_TAILSCALE_IP> dev tailscale0`. Для этой конфигурации помогло временное
 правило только для Windows-сервера:
 
 ```sh
-sudo ip -4 rule add pref 217 to 100.81.179.101/32 lookup 52
-ip -4 route get 100.81.179.101
-curl --fail --max-time 10 http://100.81.179.101:11434/api/tags
+sudo ip -4 rule add pref 217 to "${windows_ip:?Set windows_ip}/32" lookup 52
+ip -4 route get "$windows_ip"
+curl --fail --max-time 10 "http://${windows_ip}:11434/api/tags"
 ```
 
-Ожидаемый маршрут — `dev tailscale0 table 52 src 100.88.177.48`. Значение `217`
+Ожидаемый маршрут — `dev tailscale0 table 52 src <LINUX_TAILSCALE_IP>`. Значение `217`
 выбрано по фактическим правилам этой машины: на другом хосте проверьте свободный
 приоритет с меньшим числом, чем у перехватывающего VPN. При неверном маршруте
 на Linux изменение Windows Firewall не устраняет причину. После успешного
@@ -172,10 +191,10 @@ curl --fail --max-time 10 http://100.81.179.101:11434/api/tags
 правила пересылки и NAT.
 
 Правило не сохраняется после перезагрузки; после переподключения VPN проверьте
-его снова. Постоянное восстановление правила настраивается отдельно. Откат:
+его снова. Постоянное восстановление правила настраивается отдельно. Для отмены выполните в том же терминале команду ниже.
 
 ```sh
-sudo ip -4 rule del pref 217 to 100.81.179.101/32 lookup 52
+sudo ip -4 rule del pref 217 to "${windows_ip:?Set windows_ip}/32" lookup 52
 ```
 
 ## 3. Критерии и первая проверка
@@ -312,10 +331,9 @@ docker compose -f compose.yaml -f compose.gpu.yaml --profile ml --profile ollama
 Поддержка GPU и драйверов проверяется отдельно:
 [GPU в Compose](https://docs.docker.com/compose/how-tos/gpu-support/).
 
-Для точного подсчёта контекста нужен tokenizer.json именно выбранной модели.
-Пример скачивания в ML README относится к текущей Qwen3 4B Instruct 2507.
-Если соответствующий файл подготовлен на Linux, скопируйте его в volume уже
-запущенного ML:
+Для другого тега модели при пустом `ML_TOKENIZER_PATH` сервис считает каждый
+байт UTF-8 за один токен. Для точного подсчёта подготовьте `tokenizer.json`
+выбранной модели и скопируйте его в том уже запущенного ML-контейнера.
 
 ```sh
 docker compose cp /path/to/tokenizer.json ml:/opt/ml-tokenizer/tokenizer.json
@@ -323,14 +341,13 @@ docker compose cp /path/to/tokenizer.json ml:/opt/ml-tokenizer/tokenizer.json
 
 После копирования добавьте `ML_TOKENIZER_PATH=/opt/ml-tokenizer/tokenizer.json`
 в root `.env` и пересоздайте только ML через
-`docker compose --profile ml up -d ml`. Без файла оставьте переменную пустой;
-действует консервативный предел по UTF-8 байтам. Токенизатор не входит в Git.
-Эта настройка применима и к удалённой, и к локальной Ollama.
+`docker compose --profile ml up -d ml`. Указанный файл имеет приоритет над
+встроенным токенизатором. Эта настройка работает с удалённой и локальной Ollama.
 
 Существующий вариант с ML и Ollama на Windows также поддерживается: установите
 Python ML-сервис по [ML README](../apps/ml/README.md), привяжите его к
-`100.81.179.101:8001`, а его `OLLAMA_URL` задайте адресом локальной Ollama.
-На Linux укажите `ML_URL=http://100.81.179.101:8001` и запускайте backend/frontend
+`<WINDOWS_TAILSCALE_IP>:8001`, а его `OLLAMA_URL` задайте адресом локальной Ollama.
+На Linux укажите `ML_URL=http://<WINDOWS_TAILSCALE_IP>:8001` и запускайте backend/frontend
 без профилей. Тогда исходящий путь в Tailscale проверяется из backend-контейнера,
 а Windows Firewall должен разрешать TCP 8001 от Linux.
 

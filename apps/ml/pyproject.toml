@@ -27,3 +27,6 @@ ml-evaluate = "ml_service.cli:main"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["ml_service*"]
+
+[tool.setuptools.package-data]
+ml_service = ["assets/*.json.gz", "assets/*.txt"]
