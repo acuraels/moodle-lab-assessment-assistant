@@ -1,8 +1,6 @@
 import type {
   AssessmentCriterion,
-  SettingsTab,
   Submission,
-  SubmissionStatus,
 } from "../types";
 export const initialStudents: Submission[] = [
   {
@@ -83,14 +81,6 @@ export const initialStudents: Submission[] = [
     color: "blue",
   },
 ];
-export const statusClass: Record<SubmissionStatus, string> = {
-  "Проверено ИИ": "ai",
-  Принято: "accepted",
-  "На доработку": "revision",
-  "В обработке": "processing",
-  "Ошибка проверки": "revision",
-};
-
 export const assessmentCriteria: AssessmentCriterion[] = [
   {
     title: "Структура и оформление отчёта",
@@ -126,18 +116,6 @@ export const lab = {
   description: "Работа с массивами и сортировка данных",
   subject: "Программирование",
   deadline: "28 мая, 23:59",
-};
-export const settingsTabs: SettingsTab[] = [
-  "Методичка",
-  "Критерии оценки",
-  "Системные инструкции",
-  "Эталонная работа",
-];
-export const settingsPlaceholders: Record<SettingsTab, string> = {
-  Методичка: "Введите текст методички…",
-  "Критерии оценки": "Перечислите критерии оценки…",
-  "Системные инструкции": "Введите инструкции для ассистента…",
-  "Эталонная работа": "Введите текст эталонной работы…",
 };
 export const demoResult = {
   score: 82,

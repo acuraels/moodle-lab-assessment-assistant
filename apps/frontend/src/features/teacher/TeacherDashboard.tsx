@@ -1,7 +1,7 @@
 import { Outlet, useNavigate } from "react-router";
 import { useDemoSession } from "../../app/useDemoSession";
 import { Icon } from "../../components/ui/Icon";
-import { statusClass } from "../../data/mockData";
+import { statusClass } from "../../data/ui";
 import { useRuntime } from "../../app/runtime";
 import { RequestState } from "../../components/ui/RequestState";
 import type { SubmissionStatus } from "../../types";
@@ -158,7 +158,6 @@ export function TeacherDashboard() {
               <h2>{labName}</h2>
               <p>{lab.description}</p>
             </div>
-            <span className="outline-tag">Активна</span>
           </div>
           <button
             aria-label="Настройки проверки"
@@ -233,7 +232,7 @@ export function TeacherDashboard() {
               }}
             >
               <option>Все группы</option>
-              {(demo ? ["ИВТ-221", "ИВТ-222"] : teacher.data?.groups || []).map(
+              {(demo ? Array.from(new Set(students.map((s) => s.group))) : teacher.data?.groups || []).map(
                 (value) => (
                   <option key={value}>{value}</option>
                 ),

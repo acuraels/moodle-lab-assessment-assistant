@@ -99,7 +99,8 @@ function bootstrap(): { session: Session | null; error: string } {
 // Read and scrub launch parameters once, before BrowserRouter or a redirect can run.
 const initial = bootstrap();
 export function useRuntimeState() {
-  const [mode, setMode] = useState<"api" | "demo">("api");
+  const [demoData, setDemoData] = useState<typeof import("../data/mockData") | null>(null);
+  const mode = demoData ? "demo" : "api";
   const [session, setSession] = useState<Session | null>(initial.session);
   const [verified, setVerified] = useState<{
     session: Session;
@@ -154,17 +155,15 @@ export function useRuntimeState() {
     );
     return () => clearTimeout(timer);
   }, [session, verified, expire]);
+  const [ended, setEnded] = useState(false);
   const leave = () => {
+    setEnded(mode === "api");
     store(null);
     setSession(null);
     setVerified(null);
     setError("");
-    setMode("api");
+    setDemoData(null);
     setEpoch((value) => value + 1);
-  };
-  const demo = () => {
-    leave();
-    setMode("demo");
   };
   const user = verified?.session === session ? verified.user : null;
   return {
@@ -177,7 +176,9 @@ export function useRuntimeState() {
     loading: mode === "api" && !!session && !user,
     error,
     leave,
-    demo,
+    demoData,
+    ended,
+    startDemo: setDemoData,
     epoch,
     revision,
     refresh: () => setRevision((value) => value + 1),

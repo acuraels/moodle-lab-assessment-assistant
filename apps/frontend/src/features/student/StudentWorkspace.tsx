@@ -1,6 +1,5 @@
 import { useDemoSession } from "../../app/useDemoSession";
 import { Icon } from "../../components/ui/Icon";
-import { demoResult } from "../../data/mockData";
 import { isSupportedFile, openFilePicker } from "../../utils/files";
 import { useRuntime } from "../../app/runtime";
 import { useStudentAttempt } from "./useStudentAttempt";
@@ -20,7 +19,8 @@ export function StudentWorkspace() {
     lab,
     labResource,
   } = useDemoSession();
-  const { mode, api } = useRuntime();
+  const { mode, api, demoData } = useRuntime();
+  const demoResult = demoData?.demoResult;
   const demo = mode === "demo";
   const state = useStudentAttempt(toast);
   const busy = demo ? checking : state.operation.busy;
@@ -235,7 +235,7 @@ export function StudentWorkspace() {
         <h2>Результат проверки</h2>
         {!demo ? (
           <AttemptFeedback state={state} />
-        ) : submitted ? (
+        ) : submitted && demoResult ? (
           <>
             <div className="student-score-card">
               <span>Предварительная оценка</span>

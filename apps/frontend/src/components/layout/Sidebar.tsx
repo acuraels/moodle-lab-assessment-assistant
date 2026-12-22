@@ -1,4 +1,4 @@
-import { Link, NavLink, useLocation, useNavigate } from "react-router";
+import { Link, NavLink, useLocation } from "react-router";
 import { Icon } from "../ui/Icon";
 import { useDemoSession } from "../../app/useDemoSession";
 import { useRuntime } from "../../app/runtime";
@@ -12,14 +12,10 @@ export function Sidebar({
   onNavigate?: () => void;
 }) {
   const { pathname } = useLocation();
-  const navigate = useNavigate();
   const { students, setHelp, teacher } = useDemoSession();
-  const { mode, user, leave } = useRuntime();
+  const { mode, user } = useRuntime();
   const demo = mode === "demo";
-  const student = demo
-    ? pathname.startsWith("/student")
-    : user?.role === "student";
-  const name = demo ? "Елена Кузнецова" : user?.name || "Пользователь";
+  const name = demo ? "Демо-профиль" : user?.name || "Пользователь";
   const drawer = variant === "drawer";
   const navClass = ({ isActive }: { isActive: boolean }) =>
     isActive ? "nav-item active" : "nav-item";
@@ -29,7 +25,7 @@ export function Sidebar({
     >
       <Link
         className="brand"
-        to={student ? "/student/check" : "/teacher"}
+        to="/teacher"
         onClick={onNavigate}
         aria-label="Лаб.АИ — главная"
       >
@@ -39,43 +35,35 @@ export function Sidebar({
         лаб<span className="brand-ai">.ai</span>
       </Link>
       <div className="nav-label single-lab-nav-label">ЛАБОРАТОРНАЯ РАБОТА</div>
-      {(!student || (drawer && demo)) && (
-        <nav aria-label="Основная навигация">
-          <NavLink
-            to="/teacher"
-            end={!pathname.startsWith("/teacher/submissions/")}
-            className={navClass}
-            aria-label="Обзор работ"
-            title="Обзор работ"
-            onClick={onNavigate}
-          >
-            <Icon name="grid" />
-            Обзор работ
-            <span className="nav-count">
-              {demo
-                ? students.length
-                : (teacher.data?.stats.total_submitted ?? "—")}
-            </span>
-          </NavLink>
-          <NavLink
-            to="/teacher/settings"
-            className={navClass}
-            aria-label="Настройки ИИ"
-            title="Настройки ИИ"
-            onClick={onNavigate}
-          >
-            <Icon name="spark" />
-            Настройки ИИ
-            <span className="tiny-blue-dot" />
-          </NavLink>
-        </nav>
-      )}
-      {drawer && (demo || student) && (
-        <NavLink to="/student/check" className={navClass} onClick={onNavigate}>
-          <Icon name="book" />
-          Режим студента
+      <nav aria-label="Основная навигация">
+        <NavLink
+          to="/teacher"
+          end={!pathname.startsWith("/teacher/submissions/")}
+          className={navClass}
+          aria-label="Обзор работ"
+          title="Обзор работ"
+          onClick={onNavigate}
+        >
+          <Icon name="grid" />
+          Обзор работ
+          <span className="nav-count">
+            {demo
+              ? students.length
+              : (teacher.data?.stats.total_submitted ?? "—")}
+          </span>
         </NavLink>
-      )}
+        <NavLink
+          to="/teacher/settings"
+          className={navClass}
+          aria-label="Настройки ИИ"
+          title="Настройки ИИ"
+          onClick={onNavigate}
+        >
+          <Icon name="spark" />
+          Настройки ИИ
+          <span className="tiny-blue-dot" />
+        </NavLink>
+      </nav>
       <div className="sidebar-bottom">
         <button
           className="nav-item"
@@ -92,33 +80,15 @@ export function Sidebar({
         </button>
         <div
           className="profile"
-          title={`${name} — ${student ? "Студент" : "Преподаватель"}`}
+          title={`${name} — Преподаватель`}
         >
           <span className="avatar profile-avatar" aria-label={name}>
             {initials(name)}
           </span>
           <div>
             <strong>{name}</strong>
-            <small>
-              {student
-                ? demo
-                  ? "Режим студента"
-                  : "Студент"
-                : "Преподаватель"}
-            </small>
+            <small>Преподаватель</small>
           </div>
-          <button
-            className="icon-button"
-            title={demo ? "Переключить роль" : "Сменить сессию"}
-            aria-label={demo ? "Переключить роль" : "Сменить сессию"}
-            onClick={() => {
-              onNavigate?.();
-              if (demo) navigate(student ? "/teacher" : "/student/check");
-              else leave();
-            }}
-          >
-            <Icon name="down" size={17} />
-          </button>
         </div>
       </div>
     </aside>

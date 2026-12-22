@@ -1,6 +1,9 @@
+import { useRuntime } from "../../app/runtime";
 import { getCriterionScores } from "../../utils/assessment";
 export function CriteriaAssessment({ score }: { score: number | null }) {
-  const rows = getCriterionScores(score);
+  const { demoData } = useRuntime();
+  if (!demoData) return null;
+  const rows = getCriterionScores(score, demoData.assessmentCriteria);
 
   return (
     <section className="criteria-assessment" aria-labelledby="criteria-heading">

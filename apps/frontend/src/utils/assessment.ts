@@ -1,6 +1,6 @@
-import { assessmentCriteria } from "../data/mockData";
+import type { AssessmentCriterion } from "../types";
 // Proportional allocation is only for consistent demonstration data.
-export function getCriterionScores(score: number | null) {
+export function getCriterionScores(score: number | null, assessmentCriteria: AssessmentCriterion[]) {
   let allocated = 0;
   let cumulativeMax = 0;
   return assessmentCriteria.map((criterion) => {

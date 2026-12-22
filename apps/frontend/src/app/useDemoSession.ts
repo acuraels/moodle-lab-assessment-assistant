@@ -6,7 +6,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { initialStudents, lab as demoLab } from "../data/mockData";
 import { useRuntime } from "./runtime";
 import { useResource } from "../hooks/useResource";
 import {
@@ -22,9 +21,9 @@ import type { SettingsTab, SubmissionStatus } from "../types";
 
 // Shared screen state survives route unmounts within the current session.
 export function useSessionState() {
-  const { mode, api, user, labId, labTitle, revision } = useRuntime();
+  const { mode, api, user, labId, labTitle, revision, demoData } = useRuntime();
   const { pathname } = useLocation();
-  const [students, setStudents] = useState(initialStudents);
+  const [students, setStudents] = useState(demoData?.initialStudents ?? []);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"Все работы" | SubmissionStatus>(
     "Все работы",
@@ -110,8 +109,8 @@ export function useSessionState() {
     ]),
   );
   const lab =
-    mode === "demo"
-      ? demoLab
+    demoData
+      ? demoData.lab
       : {
           name: labResource.data?.title || labTitle,
           description: labResource.data?.description || "Описание недоступно",

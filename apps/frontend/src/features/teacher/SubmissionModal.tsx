@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Icon } from "../../components/ui/Icon";
 import { Modal } from "../../components/ui/Modal";
 import { CriteriaAssessment } from "../../components/ui/CriteriaAssessment";
-import { statusClass } from "../../data/mockData";
+import { statusClass } from "../../data/ui";
 import type { Notify, Submission, SubmissionStatus } from "../../types";
 import type { AIResult, SubmissionDetail } from "../../api/types";
 import { useRuntime } from "../../app/runtime";

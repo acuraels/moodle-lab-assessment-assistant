@@ -1,6 +1,6 @@
 import { useDemoSession } from "../../app/useDemoSession";
 import { Icon } from "../../components/ui/Icon";
-import { settingsTabs, settingsPlaceholders } from "../../data/mockData";
+import { settingsTabs, settingsPlaceholders } from "../../data/ui";
 import { isSupportedFile, openFilePicker } from "../../utils/files";
 import { useCallback, useState } from "react";
 import { useResource } from "../../hooks/useResource";
@@ -18,6 +18,8 @@ import type { AISettings, MaterialField, Materials } from "../../api/types";
 import { RequestState } from "../../components/ui/RequestState";
 import { Modal } from "../../components/ui/Modal";
 import type { SettingsTab } from "../../types";
+import { RubricEditor } from "./RubricEditor";
+import { buildRubric, criteriaTab, readCriteria } from "./rubric";
 const fields: Record<SettingsTab, MaterialField> = {
   Методичка: "methodical_guide",
   "Критерии оценки": "grading_criteria",
@@ -72,7 +74,7 @@ function SettingsEditor({ initial }: { initial?: AISettings }) {
   const {
     settingsTab,
     setSettingsTab,
-    instructions,
+    instructions: draft,
     setInstructions,
     settingsFiles,
     setSettingsFiles,
@@ -90,6 +92,16 @@ function SettingsEditor({ initial }: { initial?: AISettings }) {
         materialIds: apiIds,
         setMaterialIds: setApiIds,
       };
+  const [rows, setRows] = useState(() => readCriteria(draft[criteriaTab]));
+  const [asText, setAsText] = useState(rows === null);
+  const [criteriaText, setCriteriaText] = useState(rows === null ? draft[criteriaTab] ?? "" : "");
+  const isCriteria = settingsTab === criteriaTab;
+  const rubric = buildRubric(rows ?? []);
+  const rubricError = !asText && !settingsFiles[criteriaTab] && rubric.error;
+  const instructions = {
+    ...draft,
+    [criteriaTab]: settingsFiles[criteriaTab] ? "" : asText ? criteriaText : rubric.text,
+  };
   const complete = settingsTabs.some(
     (tab) => materialIds[tab] || instructions[tab]?.trim(),
   );
@@ -138,12 +150,17 @@ function SettingsEditor({ initial }: { initial?: AISettings }) {
         (response) => {
           setSavedVersion(response.version);
           clearDraftFile();
+          if (isCriteria) {
+            setRows([]);
+            setCriteriaText("");
+            setAsText(false);
+          }
           setInstructions((values) => ({ ...values, [settingsTab]: "" }));
           setConfirm(null);
           toast("Материал удалён.");
         },
       );
-    else if (complete) {
+    else if (complete && !rubricError) {
       const materials = Object.fromEntries(
         settingsTabs.map((tab) => [
           fields[tab],
@@ -195,7 +212,9 @@ function SettingsEditor({ initial }: { initial?: AISettings }) {
         ))}
       </div>
       <h3>{settingsTab}</h3>
-      <p className="muted">Добавьте текст или документ и сохраните настройки.</p>
+      <p className="muted">{isCriteria
+        ? "Добавьте критерии с баллами или загрузите документ. Файл заменит введённые критерии."
+        : "Добавьте текст или документ и сохраните настройки."}</p>
       <label
         className="upload-zone"
         tabIndex={operation.busy ? -1 : 0}
@@ -250,21 +269,48 @@ function SettingsEditor({ initial }: { initial?: AISettings }) {
           </button>
         </div>
       )}
-      <div className="or-divider">
-        <span />
-        или добавьте текст
-        <span />
-      </div>
-      <textarea
-        rows={6}
-        aria-label={settingsTab}
-        placeholder={settingsPlaceholders[settingsTab]}
-        value={instructions[settingsTab] || ""}
-        disabled={operation.busy || (!demo && !!materialIds[settingsTab])}
-        onChange={(e) =>
-          setInstructions({ ...instructions, [settingsTab]: e.target.value })
-        }
-      />
+      {isCriteria ? (
+        settingsFiles[criteriaTab] ? (
+          demo && <button className="rubric-mode" onClick={clearDraftFile}>Убрать файл из черновика</button>
+        ) : (
+          <fieldset disabled={operation.busy}>
+            <button type="button" className="rubric-mode" onClick={() => setAsText(!asText)}>
+              {asText ? "Перейти к критериям с баллами" : "Использовать текст без баллов"}
+            </button>
+            {asText ? (
+              <textarea rows={6} aria-label="Критерии без баллов"
+                placeholder="Опишите требования для качественной обратной связи"
+                value={criteriaText} onChange={e => setCriteriaText(e.target.value)} />
+            ) : (
+              <RubricEditor rows={rows ?? []} result={rubric} onChange={setRows} />
+            )}
+            {(asText ? rows?.length : criteriaText.trim()) ? (
+              <p className="rubric-warning">При сохранении настройки из другого режима будут заменены.</p>
+            ) : null}
+          </fieldset>
+        )
+      ) : (
+        <>
+          <div className="or-divider">
+            <span />
+            или добавьте текст
+            <span />
+          </div>
+          <textarea
+            rows={6}
+            aria-label={settingsTab}
+            placeholder={settingsPlaceholders[settingsTab]}
+            value={draft[settingsTab] || ""}
+            disabled={operation.busy || (!demo && !!materialIds[settingsTab])}
+            onChange={(e) =>
+              setInstructions({ ...draft, [settingsTab]: e.target.value })
+            }
+          />
+        </>
+      )}
+      {!isCriteria && rubricError && (
+        <p className="rubric-warning" role="alert">Проверьте вкладку «Критерии оценки». {rubricError}</p>
+      )}
       {!demo && (
         <div className="integration-actions">
           <button
@@ -284,15 +330,14 @@ function SettingsEditor({ initial }: { initial?: AISettings }) {
         </span>
         <button
           className="primary-button"
-          disabled={operation.busy || (!demo && !complete)}
-          onClick={() =>
-            !demo
-              ? setConfirm("save")
-              : Object.values(instructions).some((v) => v?.trim()) ||
-                  Object.keys(settingsFiles).length
-                ? toast("Настройки сохранены.")
-                : toast("Заполните хотя бы одно поле или загрузите файл")
-          }
+          disabled={operation.busy || !!rubricError || (!demo && !complete)}
+          onClick={() => {
+            if (!demo) setConfirm("save");
+            else if (complete || Object.values(settingsFiles).some(Boolean)) {
+              setInstructions(instructions);
+              toast("Настройки сохранены.");
+            } else toast("Заполните хотя бы одно поле или загрузите файл");
+          }}
         >
           Сохранить настройки
           <Icon name="check" size={17} />

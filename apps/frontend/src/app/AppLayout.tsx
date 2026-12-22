@@ -14,9 +14,9 @@ export function AppLayout() {
   const path = pathname.replace(/\/+$/, "") || "/";
   const mobile = useMediaQuery("(max-width: 767px)");
   const { help, setHelp, notice, dismiss, lab, labResource } = useDemoSession();
-  const { mode, leave } = useRuntime();
+  const { mode, leave, user } = useRuntime();
   const settings = path === "/teacher/settings";
-  const student = path === "/student/check";
+  const student = mode === "demo" ? path.startsWith("/student/") : user?.role === "student";
   const known =
     settings ||
     student ||
@@ -29,16 +29,17 @@ export function AppLayout() {
   }, [setHelp]);
   return (
     <div className="app">
-      <Sidebar />
-      {mobile && <MobileHeader />}
-      <div className="main-shell">
-        <header className="topbar">
-          <div className="breadcrumbs">
-            <Icon name="book" size={17} />
-            <strong>{lab.name}</strong>
-          </div>
-        </header>
+      {!student && <Sidebar />}
+      {!student && mobile && <MobileHeader />}
+      <div className={student ? "student-shell" : "main-shell"}>
         <main>
+          {mode === "demo" && (
+            <div className="demo-notice">
+              <strong>Демонстрационная версия</strong>
+              <span>Тестовые данные · Без подключения к Moodle</span>
+              <button className="mode-switch" onClick={leave}>Выйти из демо</button>
+            </div>
+          )}
           {known && (
             <div className="page-heading">
               <div>
@@ -61,11 +62,17 @@ export function AppLayout() {
           )}
           <Outlet />
           <footer className="page-footer">
-            <span>
-              <button className="mode-switch" onClick={leave}>
-                {mode === "demo" ? "Вернуться к входу" : "Завершить сессию"}
-              </button>
-            </span>
+            {student && (
+              <>
+                {user?.name && <span>{user.name}</span>}
+                <button className="mode-switch" onClick={() => setHelp(true)}>
+                  Как пользоваться
+                </button>
+              </>
+            )}
+            {mode === "api" && (
+              <button className="mode-switch" onClick={leave}>Завершить сессию</button>
+            )}
           </footer>
         </main>
       </div>

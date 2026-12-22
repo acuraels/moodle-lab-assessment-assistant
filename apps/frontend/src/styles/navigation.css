@@ -15,6 +15,34 @@ a.secondary-button {
   gap: 8px;
 }
 
+.student-shell {
+  width: 100%;
+  max-width: 1040px;
+  min-width: 0;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+
+.student-shell .page-heading > div {
+  min-width: 0;
+}
+
+.student-shell .page-footer {
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  font-size: 13px;
+  color: #53687f;
+}
+
+.student-shell .page-footer > span:first-child {
+  display: block;
+  margin-right: auto;
+}
+
+.student-shell .mode-switch {
+  padding-block: 10px;
+}
+
 .mobile-navigation {
   display: none;
 }
@@ -68,12 +96,6 @@ a.secondary-button {
     flex-direction: column;
     justify-content: center;
     padding: 20px 0;
-  }
-  .desktop-sidebar .profile > .icon-button {
-    display: inline-flex;
-    margin-left: 0;
-    min-width: 44px;
-    min-height: 44px;
   }
 }
 
@@ -208,12 +230,6 @@ a.secondary-button {
   }
   .drawer-sidebar .profile > div {
     display: block;
-  }
-  .drawer-sidebar .profile > .icon-button {
-    display: inline-flex;
-    margin-left: auto;
-    min-width: 44px;
-    min-height: 44px;
   }
 }
 

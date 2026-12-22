@@ -13,11 +13,30 @@
   margin: 20px 0 12px;
   font-size: 24px;
 }
-.session-panel > .secondary-button {
-  margin-top: 20px;
+.session-panel p {
+  margin-top: 12px;
+  line-height: 1.6;
+  font-size: 14px;
+}
+.demo-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  background: #fff5da;
+  color: #704913;
+  font-size: 13px;
+  border-radius: 10px;
+  padding: 14px 18px;
+  margin-bottom: 24px;
+}
+.demo-notice .mode-switch {
+  margin-left: auto;
 }
 .page-footer {
   justify-content: flex-end;
+  font-size: 13px;
+  color: #53687f;
 }
 .integration-actions {
   display: flex;

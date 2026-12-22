@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { matchPath, Navigate, useLocation } from "react-router";
+import { matchPath, Navigate, useLocation, useNavigate } from "react-router";
 import { useRuntime } from "./runtime";
 import { Icon } from "../components/ui/Icon";
 
@@ -29,20 +29,60 @@ export function SessionGate({ children }: { children: ReactNode }) {
         <span className="lab-icon">
           <Icon name="shield" />
         </span>
-        <h1>Лабораторная работа</h1>
-        <p className="muted">Откройте лабораторную в Moodle, чтобы войти.</p>
         {runtime.loading ? (
           <p role="status">Проверяем сессию…</p>
-        ) : (
+        ) : runtime.ended ? (
           <>
-            {runtime.error && <p role="alert">{runtime.error}</p>}
-            <button className="secondary-button" onClick={runtime.demo}>
-              Посмотреть демонстрацию
-            </button>
+            <h1>Сессия завершена</h1>
+            <p>Чтобы войти снова, откройте лабораторную работу в курсе Moodle.</p>
           </>
+        ) : runtime.error ? (
+          <>
+            <h1>Не удалось открыть лабораторную</h1>
+            <p role="alert">{runtime.error}</p>
+            <p>Откройте лабораторную работу заново из курса в Moodle.</p>
+          </>
+        ) : (
+          <DemoEntry />
         )}
       </section>
     </div>
+  );
+}
+
+function DemoEntry() {
+  const { startDemo } = useRuntime();
+  const navigate = useNavigate();
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function openDemo(path: string) {
+    setLoading(true);
+    setFailed(false);
+    try {
+      const data = await import("../data/mockData");
+      navigate(path, { replace: true });
+      startDemo(data);
+    } catch {
+      setLoading(false);
+      setFailed(true);
+    }
+  }
+  return (
+    <>
+      <h1>Доступна только демонстрационная версия</h1>
+      <p>Сайт открыт без входа через Moodle. Чтобы работать со своими данными, откройте лабораторную работу в курсе Moodle.</p>
+      <p className="muted">В демонстрации используются тестовые данные. Изменения не сохраняются, работы не отправляются преподавателю.</p>
+      <div className="integration-actions">
+        <button className="secondary-button" disabled={loading} onClick={() => openDemo("/teacher")}>
+          Демо преподавателя
+        </button>
+        <button className="secondary-button" disabled={loading} onClick={() => openDemo("/student/check")}>
+          Демо студента
+        </button>
+      </div>
+      {loading && <p role="status">Загружаем демонстрацию…</p>}
+      {failed && <p role="alert">Не удалось загрузить демонстрацию. Обновите страницу и попробуйте снова.</p>}
+    </>
   );
 }
 
