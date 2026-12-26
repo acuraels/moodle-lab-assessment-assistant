@@ -10,7 +10,6 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route element={<AppLayout />}>
-        <Route index element={<Navigate to="/teacher" replace />} />
         <Route path="teacher">
           <Route element={<TeacherDashboard />}>
             <Route index element={null} />

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { matchPath, Navigate, useLocation, useNavigate } from "react-router";
 import { useRuntime } from "./runtime";
 import { Icon } from "../components/ui/Icon";
@@ -53,15 +53,25 @@ export function SessionGate({ children }: { children: ReactNode }) {
 function DemoEntry() {
   const { startDemo } = useRuntime();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [pending, setPending] = useState<{
+    path: string;
+    data: typeof import("../data/mockData");
+  } | null>(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
+  // Mount the workspace only after the router has committed the selected URL.
+  useEffect(() => {
+    if (pending?.path === pathname) startDemo(pending.data);
+  }, [pending, pathname, startDemo]);
+
   async function openDemo(path: string) {
     setLoading(true);
     setFailed(false);
     try {
       const data = await import("../data/mockData");
       navigate(path, { replace: true });
-      startDemo(data);
+      setPending({ path, data });
     } catch {
       setLoading(false);
       setFailed(true);
