@@ -48,3 +48,26 @@
 @media(max-width:1200px){.sidebar{width:210px;padding-left:15px;padding-right:15px}.main-shell{margin-left:210px;width:calc(100% - 210px)}main{padding:28px 24px 0}.topbar{padding:0 24px}.stats-grid{gap:11px}.stat-card{padding:14px}.table-tools{flex-wrap:wrap;padding-top:12px;padding-bottom:12px;gap:14px}.tabs{min-height:35px}.tab.selected:after{bottom:-3px}.table-filters{margin-left:auto}.bottom-grid{grid-template-columns:1fr}.privacy-note{display:none}.assistant-banner{padding:18px 20px}.semester{display:none}.settings-tabs button{padding:13px 8px;font-size:10px}table{min-width:750px}}
 @media(max-width:850px){.sidebar{width:76px;padding:25px 12px 0;align-items:center}.brand{font-size:0;padding:0;letter-spacing:0}.brand-symbol{margin:0;width:38px}.workspace,.nav-label,.nav-count,.tiny-blue-dot,.moodle-card,.profile>div,.profile>.icon-button,.brand-ai{display:none}.sidebar nav{margin-top:45px}.nav-item{font-size:0;padding:14px;gap:0}.nav-item svg{width:21px}.sidebar-bottom{width:100%}.sidebar-bottom>.nav-item{font-size:0;padding:14px}.sidebar-bottom>.nav-item svg:last-child{display:none}.profile{justify-content:center;padding:20px 0}.main-shell{margin-left:76px;width:calc(100% - 76px)}.page-heading{align-items:flex-start}.page-heading .primary-button{font-size:0;padding:11px}.page-heading .primary-button svg{width:20px;height:20px}.stats-grid{grid-template-columns:repeat(2,1fr)}.panel-heading{padding:18px 16px 0}.lab-heading{gap:8px}.lab-heading h2{font-size:13px}.lab-heading>.outline-tag{display:none}.settings-button{font-size:0;gap:0;padding:10px}.lab-meta{gap:13px;flex-wrap:wrap;padding:16px}.table-tools{padding-left:16px;padding-right:16px}.table-filters{margin-left:0;width:100%}.search-box{flex:1}.search-box input{width:100%}.breadcrumbs{font-size:9px;gap:7px}.breadcrumbs>span,.breadcrumbs>svg:first-of-type{display:none}.student-layout{grid-template-columns:1fr}.settings-tabs{flex-wrap:wrap}.settings-footer{align-items:flex-start;flex-direction:column}.page-footer>span:first-child{display:none}.page-footer{justify-content:flex-end}.assistant-banner .text-button{font-size:0;gap:0}.assistant-banner h3{font-size:10px}}
 @media(max-width:500px){main{padding:24px 14px 0}.topbar{padding:0 15px;height:62px}.header-actions{gap:0}h1{font-size:24px}.page-heading p{font-size:10px;max-width:245px;line-height:1.7}.eyebrow{font-size:7px}.stats-grid{gap:9px}.stat-card{padding:12px}.stat-top{font-size:9px}.stat-icon{width:26px;height:26px}.stat-icon svg{width:16px}.stat-value{font-size:29px}.stat-trend{font-size:7px}.stat-caption{font-size:8px;line-height:1.7}.lab-heading p{font-size:8px}.lab-icon{width:32px;height:35px}.lab-heading h2{font-size:11px}.lab-meta{font-size:8px}.tabs{gap:14px}.tab{font-size:9px}.table-filters select{max-width:105px}.assistant-banner{padding:15px 12px;gap:9px}.assistant-art{width:28px}.assistant-banner p{font-size:8px}.assistant-banner p br{display:none}.settings-panel,.submission-panel,.feedback-panel{padding:20px}.section-intro{align-items:flex-start}.settings-tabs button{padding:10px 5px;font-size:9px}.settings-tabs button span{display:none}.modal{padding:25px}.modal h2{font-size:19px}.toast{width:90%;font-size:11px}.lab-list-card{padding:17px;gap:12px}.lab-list-cover{display:none}}
+
+.grade-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: 10px 16px;
+  margin-top: 20px;
+}
+.grade-fields .comment-label {
+  margin: 0;
+  color: #435b74;
+  font-size: 13px;
+}
+.grade-fields p {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.grade-fields .grade-error {
+  color: #b42318;
+}
+.grade-fields input[aria-invalid="true"]:not(:placeholder-shown) {
+  border-color: #b42318;
+}

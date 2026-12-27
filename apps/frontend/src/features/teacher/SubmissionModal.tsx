@@ -3,8 +3,9 @@ import { Icon } from "../../components/ui/Icon";
 import { Modal } from "../../components/ui/Modal";
 import { CriteriaAssessment } from "../../components/ui/CriteriaAssessment";
 import { statusClass } from "../../data/ui";
+import { submissionLabel } from "../../api/format";
 import type { Notify, Submission, SubmissionStatus } from "../../types";
-import type { AIResult, SubmissionDetail } from "../../api/types";
+import type { AIResult, FinalGrade, SubmissionDetail } from "../../api/types";
 import { useRuntime } from "../../app/runtime";
 import { useDemoSession } from "../../app/useDemoSession";
 import { downloadFile } from "../../api/endpoints";
@@ -26,7 +27,7 @@ export function SubmissionModal({
 }: {
   submission: Submission;
   onClose: () => void;
-  onDecide: (status: SubmissionStatus, comment: string) => void;
+  onDecide: (status: SubmissionStatus, comment: string, grade?: FinalGrade) => void;
   toast: Notify;
   detail?: SubmissionDetail;
   result?: AIResult;
@@ -40,6 +41,20 @@ export function SubmissionModal({
   const { lab } = useDemoSession();
   const { mode, api } = useRuntime();
   const demo = mode === "demo";
+  const aiScore = demo ? submission.score : detail?.ai_score;
+  const aiMax = demo ? 100 : detail?.ai_max_score;
+  const limit = demo ? 100 : detail?.grading_limit;
+  const [gradeText, setGradeText] = useState(String(aiScore ?? ""));
+  const [maxText, setMaxText] = useState("");
+  const grade = gradeText.trim() ? Number(gradeText.replace(",", ".")) : null;
+  const maximum = limit ?? (maxText.trim() ? Number(maxText.replace(",", ".")) : null);
+  const needsGrade = submission.status === "Ошибка проверки" || submission.status === "В обработке";
+  const accepted = submission.status === "Принято";
+  const invalidGrade =
+    (maximum !== null && !(maximum > 0 && maximum <= 1_000_000)) ||
+    (grade === null
+      ? needsGrade || aiScore != null || maximum !== null
+      : !(grade >= 0 && grade <= (maximum ?? 1_000_000)));
   const download = useOperation();
   const labName = detail?.lab.title || lab.name;
   const files = demo
@@ -74,7 +89,7 @@ export function SubmissionModal({
       </p>
       <span className={`status ${statusClass[submission.status]}`}>
         <span />
-        {submission.status}
+        {demo ? submission.status : submissionLabel(submission.status)}
       </span>
       <div className="detail-files">
         <h3>Файлы студента</h3>
@@ -105,8 +120,8 @@ export function SubmissionModal({
           <Icon name="spark" />
           Заключение ИИ{" "}
           <span>
-            {submission.score !== null
-              ? `${submission.score}${demo ? " / 100" : submission.maxScore != null ? ` / ${submission.maxScore}` : ""}`
+            {aiScore != null
+              ? `${aiScore}${aiMax != null ? ` / ${aiMax}` : ""}`
               : "Нет оценки"}
           </span>
         </h3>
@@ -136,6 +151,50 @@ export function SubmissionModal({
           <ServerCriteria result={result} />
         </>
       )}
+      {accepted ? (
+        submission.score !== null && (
+          <p>
+            Итоговая оценка преподавателя — <strong>{submission.score}</strong>
+            {submission.maxScore != null && ` / ${submission.maxScore}`}
+          </p>
+        )
+      ) : (
+        <div className="grade-fields">
+          <label className="comment-label">
+            Итоговая оценка{limit != null && ` (от 0 до ${limit})`}
+            <input
+              inputMode="decimal"
+              value={gradeText}
+              onChange={(event) => setGradeText(event.target.value)}
+              disabled={busy}
+              aria-invalid={invalidGrade}
+              placeholder={needsGrade ? "Укажите балл" : "Балл"}
+            />
+          </label>
+          {limit == null && (
+            <label className="comment-label">
+              Максимум (необязательно)
+              <input
+                inputMode="decimal"
+                value={maxText}
+                onChange={(event) => setMaxText(event.target.value)}
+                disabled={busy}
+                placeholder="Максимальный балл"
+              />
+            </label>
+          )}
+          {invalidGrade && (gradeText.trim() || maxText.trim()) && (
+            <p className="grade-error">
+              {grade === null
+                ? "Укажите итоговый балл."
+                : "Введите неотрицательный балл в пределах шкалы. Максимум должен быть положительным."}
+            </p>
+          )}
+          {submission.status === "В обработке" && (
+            <p>После принятия или возврата работы текущая проверка ИИ завершится без сохранения результата.</p>
+          )}
+        </div>
+      )}
       <label className="comment-label">
         Комментарий преподавателя
         <textarea
@@ -146,12 +205,12 @@ export function SubmissionModal({
           }}
           rows={3}
           maxLength={10000}
-          disabled={busy || (!demo && detail?.status === "accepted")}
+          disabled={busy || accepted}
           placeholder="Добавьте обратную связь студенту…"
         />
       </label>
       <RequestState error={error} />
-      {!demo && detail?.status === "accepted" ? (
+      {accepted ? (
         <p className="muted">Работа принята. Решение окончательное.</p>
       ) : (
         <div className="modal-actions">
@@ -173,8 +232,11 @@ export function SubmissionModal({
           </button>
           <button
             className="primary-button"
-            disabled={busy || (!demo && !detail?.actions.can_accept)}
-            onClick={() => onDecide("Принято", comment)}
+            disabled={busy || invalidGrade || (!demo && !detail?.actions.can_accept)}
+            onClick={() => onDecide("Принято", comment, {
+              final_score: grade,
+              final_max_score: grade === null ? null : maximum,
+            })}
           >
             <Icon name="check" size={17} />
             Принять работу

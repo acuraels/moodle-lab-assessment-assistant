@@ -21,5 +21,7 @@ class ReviewHistory(Base):
     reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     ai_score: Mapped[float | None] = mapped_column(Float)
     ai_max_score: Mapped[float | None] = mapped_column(Float)
+    final_score: Mapped[float | None] = mapped_column(Float)
+    final_max_score: Mapped[float | None] = mapped_column(Float)
 
     attempt: Mapped["Attempt"] = relationship(back_populates="reviews")

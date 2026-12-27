@@ -5,7 +5,7 @@ import { useRuntime } from "../../app/runtime";
 import { useStudentAttempt } from "./useStudentAttempt";
 import { AttemptFeedback } from "./AttemptFeedback";
 import { RequestState } from "../../components/ui/RequestState";
-import { formatDate, statusLabels } from "../../api/format";
+import { formatDate, statusLabels, submissionLabel } from "../../api/format";
 import { downloadFile } from "../../api/endpoints";
 export function StudentWorkspace() {
   const {
@@ -108,7 +108,9 @@ export function StudentWorkspace() {
                     {state.history.data.items.map((item) => (
                       <option key={item.id} value={item.id}>
                         № {item.number} · {formatDate(item.submitted_at)} ·{" "}
-                        {statusLabels[item.status]}
+                        {item.teacher_submitted
+                          ? submissionLabel(statusLabels[item.status])
+                          : statusLabels[item.status]}
                       </option>
                     ))}
                   </select>

@@ -2,6 +2,7 @@ import { Outlet, useNavigate } from "react-router";
 import { useDemoSession } from "../../app/useDemoSession";
 import { Icon } from "../../components/ui/Icon";
 import { statusClass } from "../../data/ui";
+import { submissionLabel } from "../../api/format";
 import { useRuntime } from "../../app/runtime";
 import { RequestState } from "../../components/ui/RequestState";
 import type { SubmissionStatus } from "../../types";
@@ -159,10 +160,6 @@ export function TeacherDashboard() {
         </div>
         <div className="lab-meta">
           <span>
-            <Icon name="book" size={15} />
-            {lab.subject}
-          </span>
-          <span>
             <Icon name="clock" size={15} />
             Срок сдачи: {lab.deadline}
           </span>
@@ -262,9 +259,9 @@ export function TeacherDashboard() {
                 <th>ДАТА СДАЧИ</th>
                 <th>ФАЙЛЫ</th>
                 <th
-                  title="Предварительная оценка работы"
+                  title="До принятия — оценка ИИ. После принятия — итоговая оценка."
                 >
-                  ОЦЕНКА ИИ <Icon name="help" size={13} />
+                  ОЦЕНКА <Icon name="help" size={13} />
                 </th>
                 <th>СТАТУС</th>
                 <th />
@@ -323,7 +320,7 @@ export function TeacherDashboard() {
                   <td>
                     <span className={`status ${statusClass[s.status]}`}>
                       <span />
-                      {s.status}
+                      {demo ? s.status : submissionLabel(s.status)}
                     </span>
                   </td>
                   <td>

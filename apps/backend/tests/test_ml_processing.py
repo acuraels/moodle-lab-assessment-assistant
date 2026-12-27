@@ -15,6 +15,7 @@ os.environ.update(
 import httpx
 import pytest
 import pytest_asyncio
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from assessment_contract.schemas import EvaluationRequest, EvaluationResult
@@ -22,7 +23,7 @@ from app.config import settings
 from app.database import get_db
 from app.main import app
 from app.middleware.session import get_current_user
-from app.models import AISettings, Attempt, AttemptStatus, FilePurpose, Lab, StoredFile
+from app.models import AISettings, Attempt, AttemptStatus, FilePurpose, Lab, ReviewHistory, StoredFile
 from app.models.base import Base
 from app.schemas.lti import UserContext
 from app.services import ml_client, worker
@@ -190,6 +191,122 @@ async def test_material_from_wrong_scope_is_not_transmitted(database, monkeypatc
     await worker.process_attempt("attempt")
     assert (await get_attempt(database)).ai_error_code == "MATERIAL_NOT_FOUND"
     evaluate.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("status", "ai_score", "grade"), [
+    (AttemptStatus.AI_FAILED, None, 0),
+    (AttemptStatus.PROCESSING, None, 6.5),
+    (AttemptStatus.AI_CHECKED, 8, 9.5),
+    (AttemptStatus.AI_CHECKED, 8, None),
+])
+async def test_final_grade(database, monkeypatch, status, ai_score, grade):
+    await add_attempt(
+        database, status=status, teacher_submitted=True,
+        ai_score=ai_score, ai_max_score=10 if ai_score is not None else None,
+    )
+    async with database() as db:
+        attempt = await db.get(Attempt, "attempt")
+        snapshot = dict(attempt.ai_input_snapshot)
+        snapshot["materials"] = {**snapshot["materials"], "grading_criteria": {"text": RUBRIC}}
+        attempt.ai_input_snapshot = snapshot
+        await db.commit()
+
+    async def test_db():
+        async with database() as session:
+            yield session
+
+    user = UserContext(sub="teacher", name="Teacher", role="instructor", course_id="course", lab_id="lab")
+    app.dependency_overrides[get_db] = test_db
+    app.dependency_overrides[get_current_user] = lambda: user
+    try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            url = "/api/instructor/attempts/attempt"
+            detail = (await client.get(url)).json()
+            assert detail["actions"]["can_accept"] and detail["grading_limit"] == 10
+            for value in (-1, 11):
+                rejected = await client.post(url + "/review", json={"decision": "accept", "final_score": value})
+                assert rejected.status_code in (400, 422)
+            if ai_score is None:
+                assert (await client.post(url + "/review", json={"decision": "accept"})).status_code == 400
+            payload = {"decision": "accept", "final_score": grade}
+            if status == AttemptStatus.PROCESSING:
+                # The instructor accepts while inference is in flight.
+                async def accept_during_evaluation(request, timeout):
+                    response = await client.post(url + "/review", json=payload)
+                    assert response.status_code == 200
+                    return EvaluationResult.model_validate(NUMERIC)
+
+                monkeypatch.setattr(worker, "evaluate", accept_during_evaluation)
+                await worker.process_attempt("attempt")
+                response = await client.get(url)
+                assert response.json()["status"] == "accepted"
+            else:
+                response = await client.post(url + "/review", json=payload)
+                assert response.json()["teacher_review"]["final_score"] == (grade if grade is not None else ai_score)
+            expected = grade if grade is not None else ai_score
+            assert response.status_code == 200
+            assert (await client.post(url + "/review", json=payload)).status_code == 409
+            rows = (await client.get("/api/labs/lab/submissions")).json()["items"]
+            assert rows[0]["final_score"] == expected and rows[0]["ai_score"] == ai_score
+            user = UserContext(sub="student", name="Student", role="student", course_id="course", lab_id="lab")
+            student = (await client.get("/api/attempts/attempt")).json()
+            assert student["final_score"] == expected and student["final_max_score"] == 10
+            assert student["ai_score"] == ai_score
+            async with database() as db:
+                review = (await db.execute(select(ReviewHistory))).scalar_one()
+                assert review.ai_score == ai_score and review.final_score == expected
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("submit_early", [True, False])
+async def test_submit_without_ai_and_retry_saved_work(database, monkeypatch, submit_early):
+    await add_attempt(database)
+    user = UserContext(sub="student", name="Student", role="student", course_id="course", lab_id="lab")
+
+    async def test_db():
+        async with database() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = test_db
+    app.dependency_overrides[get_current_user] = lambda: user
+    evaluate = AsyncMock(side_effect=ml_client.MLFailure("ML_UNAVAILABLE", retryable=True))
+    monkeypatch.setattr(worker, "evaluate", evaluate)
+    try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            submit = "/api/attempts/attempt/submit-to-teacher"
+            retry = "/api/attempts/attempt/retry-ai"
+            if submit_early:
+                assert (await client.post(submit)).status_code == 200
+            await worker.process_attempt("attempt")
+            await worker.process_attempt("attempt")
+            assert (await get_attempt(database)).status == "ai_failed"
+            if not submit_early:
+                assert (await client.post(submit)).status_code == 200
+            sent_at = (await get_attempt(database)).teacher_submitted_at
+            assert sent_at is not None
+
+            user = UserContext(sub="teacher", name="Teacher", role="instructor", course_id="course", lab_id="lab")
+            rows = (await client.get("/api/labs/lab/submissions")).json()["items"]
+            assert rows[0]["status"] == "ai_failed" and rows[0]["file_count"] == 1
+            user = UserContext(sub="other", name="Other", role="student", course_id="course", lab_id="lab")
+            assert (await client.post(retry)).status_code == 404
+            user = UserContext(sub="student", name="Student", role="student", course_id="course", lab_id="lab")
+            assert (await client.post(retry)).status_code == 202
+            assert (await client.post(retry)).status_code == 409
+            pending = await get_attempt(database)
+            assert pending.ai_processing_attempts == 0 and pending.ai_error_code is None
+            evaluate.side_effect = None
+            evaluate.return_value = EvaluationResult.model_validate(QUALITATIVE)
+            await worker.process_attempt("attempt")
+            checked = await get_attempt(database)
+            assert checked.status == "ai_checked"
+            assert checked.teacher_submitted and checked.teacher_submitted_at == sent_at
+            assert (await client.post(retry)).status_code == 409
+    finally:
+        app.dependency_overrides.clear()
 
 
 @pytest.mark.asyncio

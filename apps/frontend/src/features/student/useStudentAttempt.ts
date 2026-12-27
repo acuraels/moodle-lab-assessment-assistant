@@ -5,6 +5,7 @@ import {
   getAttempt,
   getAttempts,
   getResult,
+  retryAI,
   submitAttempt,
 } from "../../api/endpoints";
 import { useResource } from "../../hooks/useResource";
@@ -108,13 +109,20 @@ export function useStudentAttempt(notify: (message: string) => void) {
       },
     );
   };
+  const retry = () => setPollRevision((value) => value + 1);
+  const retryCheck = () => {
+    if (!api || !selection || current?.attempt?.status !== "ai_failed") return;
+    void operation.run(
+      (signal) => retryAI(api, selection, signal),
+      () => {
+        retry();
+        setHistoryRevision((value) => value + 1);
+        notify("Повторная проверка запущена.");
+      },
+    );
+  };
   const submit = () => {
-    if (
-      !api ||
-      !selection ||
-      !current?.attempt ||
-      !["ai_checked", "returned_for_revision"].includes(current.attempt.status)
-    )
+    if (!api || !selection || !current?.attempt || current.attempt.status === "accepted")
       return;
     void operation.run(
       async (signal) => {
@@ -122,7 +130,10 @@ export function useStudentAttempt(notify: (message: string) => void) {
         return getAttempt(api, selection, signal);
       },
       (attempt) => {
-        setState((previous) => ({ ...previous, attempt }));
+        if (attempt.status === "processing") retry();
+        else setState((previous) =>
+          previous.key === key ? { ...previous, attempt } : previous,
+        );
         notify("Сервер подтвердил отправку преподавателю.");
         setHistoryRevision((value) => value + 1);
       },
@@ -140,12 +151,13 @@ export function useStudentAttempt(notify: (message: string) => void) {
     newAttempt: () => setSelection(null),
     upload,
     submit,
+    retryCheck,
     operation,
     attempt: current?.attempt,
     result: current?.result,
     error: current?.error,
     loading: enabled && !!selection && !current?.attempt && !current?.error,
-    retry: () => setPollRevision((value) => value + 1),
+    retry,
     sent: current?.attempt?.teacher_submitted === true,
   };
 }

@@ -36,6 +36,8 @@ class Attempt(Base):
     status: Mapped[str] = mapped_column(String(32), index=True)
     ai_score: Mapped[float | None] = mapped_column(Float)
     ai_max_score: Mapped[float | None] = mapped_column(Float)
+    final_score: Mapped[float | None] = mapped_column(Float)
+    final_max_score: Mapped[float | None] = mapped_column(Float)
     ai_conclusion: Mapped[str | None] = mapped_column(Text)
     ai_criteria: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
     settings_version: Mapped[int | None] = mapped_column(Integer)

@@ -4,6 +4,7 @@ import type {
   AISettings,
   Attempt,
   Decision,
+  FinalGrade,
   Lab,
   MaterialField,
   MaterialFile,
@@ -59,11 +60,12 @@ export const review = (
   attemptId: string,
   decision: Decision,
   comment: string,
+  grade: FinalGrade | undefined,
   signal?: AbortSignal,
 ) =>
   api.request(`/instructor/attempts/${id(attemptId)}/review`, {
     method: "POST",
-    body: JSON.stringify({ decision, comment }),
+    body: JSON.stringify({ decision, comment, ...grade }),
     signal,
   });
 export const getAttempts = (
@@ -100,6 +102,15 @@ export const createAttempt = (
     signal,
   });
 };
+export const retryAI = (
+  api: ApiClient,
+  attemptId: string,
+  signal?: AbortSignal,
+) =>
+  api.request(`/attempts/${id(attemptId)}/retry-ai`, {
+    method: "POST",
+    signal,
+  });
 export const submitAttempt = (
   api: ApiClient,
   attemptId: string,

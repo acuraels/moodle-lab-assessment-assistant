@@ -114,7 +114,6 @@ export const assessmentCriteria: AssessmentCriterion[] = [
 export const lab = {
   name: "Лабораторная работа № 3",
   description: "Работа с массивами и сортировка данных",
-  subject: "Программирование",
   deadline: "28 мая, 23:59",
 };
 export const demoResult = {

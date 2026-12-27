@@ -3,6 +3,7 @@ import { useDemoSession } from "../../app/useDemoSession";
 import { SubmissionModal } from "./SubmissionModal";
 import { Modal } from "../../components/ui/Modal";
 import type { SubmissionStatus } from "../../types";
+import type { FinalGrade } from "../../api/types";
 import { useCallback, useState } from "react";
 import { useRuntime } from "../../app/runtime";
 import { useResource } from "../../hooks/useResource";
@@ -57,7 +58,7 @@ export function SubmissionRoute() {
       navigate(-1);
     else navigate("/teacher", { replace: true });
   };
-  const decide = (status: SubmissionStatus, comment: string) => {
+  const decide = (status: SubmissionStatus, comment: string, grade?: FinalGrade) => {
     if (!submission) return;
     if (mode === "api") {
       const detail = resource.data?.detail;
@@ -81,6 +82,7 @@ export function SubmissionRoute() {
               submission.id,
               status === "Принято" ? "accept" : "return_for_revision",
               comment,
+              grade,
               signal,
             );
           } catch (error) {
@@ -99,7 +101,9 @@ export function SubmissionRoute() {
     }
     setStudents((items) =>
       items.map((item) =>
-        item.id === id ? { ...item, status, comment } : item,
+        item.id === id
+          ? { ...item, status, comment, score: grade?.final_score ?? item.score }
+          : item,
       ),
     );
     close();
@@ -130,7 +134,7 @@ export function SubmissionRoute() {
     );
   return (
     <SubmissionModal
-      key={submission.id}
+      key={`${submission.id}:${submission.status}`}
       submission={
         draft?.id === submission.id
           ? { ...submission, comment: draft.comment }

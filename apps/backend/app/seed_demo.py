@@ -173,6 +173,8 @@ async def seed() -> None:
                         reviewed_at=attempt.reviewed_at,
                         ai_score=attempt.ai_score,
                         ai_max_score=attempt.ai_max_score,
+                        final_score=attempt.final_score,
+                        final_max_score=attempt.final_max_score,
                     )
                 )
 
@@ -217,6 +219,8 @@ def _attempt(
         status=status,
         ai_score=score,
         ai_max_score=10.0 if score is not None else None,
+        final_score=score if status == AttemptStatus.ACCEPTED else None,
+        final_max_score=10.0 if status == AttemptStatus.ACCEPTED and score is not None else None,
         ai_conclusion=conclusion,
         ai_criteria=[
             {

@@ -65,6 +65,8 @@ async def list_submissions(
                 "submitted_at": row.submitted_at,
                 "ai_score": row.ai_score,
                 "ai_max_score": row.ai_max_score,
+                "final_score": row.final_score,
+                "final_max_score": row.final_max_score,
                 "file_count": len(row.files),
                 "status": row.status,
             }

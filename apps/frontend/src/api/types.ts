@@ -37,7 +37,11 @@ export interface FileInfo {
   size?: number;
   download_url?: string;
 }
-export interface Attempt {
+export interface FinalGrade {
+  final_score: number | null;
+  final_max_score: number | null;
+}
+export interface Attempt extends FinalGrade {
   id: string;
   number: number;
   submitted_at: string;
@@ -72,7 +76,7 @@ export interface Student {
   name: string;
   Academic_group: string | null;
 }
-export interface SubmissionRow {
+export interface SubmissionRow extends FinalGrade {
   attempt_id: string;
   student: Student;
   submitted_at: string;
@@ -81,7 +85,8 @@ export interface SubmissionRow {
   file_count: number;
   status: AttemptStatus;
 }
-export interface SubmissionDetail {
+export interface SubmissionDetail extends FinalGrade {
+  grading_limit: number | null;
   id: string;
   lab: Pick<Lab, "id" | "title" | "deadline" | "attempts_limit">;
   student: Student;

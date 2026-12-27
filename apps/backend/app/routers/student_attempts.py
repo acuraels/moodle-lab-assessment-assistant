@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile
 from fastapi.responses import JSONResponse
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -111,6 +111,32 @@ async def read_attempt(
     return attempt_item(await get_attempt(db, attempt_id, user))
 
 
+@router.post("/attempts/{attempt_id}/retry-ai", status_code=202)
+async def retry_ai(
+    attempt_id: str,
+    user: UserContext = Depends(require_student),
+    db: AsyncSession = Depends(get_db),
+):
+    attempt = await get_attempt(db, attempt_id, user)
+    # Only one request can move a failed attempt back into the worker's queue.
+    result = await db.execute(
+        update(Attempt)
+        .where(Attempt.id == attempt.id, Attempt.status == AttemptStatus.AI_FAILED)
+        .values(
+            status=AttemptStatus.PROCESSING,
+            ai_error_code=None,
+            ai_error_message=None,
+            ai_processing_attempts=0,
+            ai_next_retry_at=None,
+            ai_deadline_at=now() + timedelta(seconds=settings.ml_processing_deadline_seconds),
+        )
+    )
+    if result.rowcount != 1:
+        raise api_error(409, "INVALID_ATTEMPT_STATUS", "Only failed checks can be retried")
+    await db.commit()
+    return {"id": attempt_id, "status": AttemptStatus.PROCESSING}
+
+
 @router.post("/attempts/{attempt_id}/submit-to-teacher")
 async def submit_to_teacher(
     attempt_id: str,
@@ -118,7 +144,12 @@ async def submit_to_teacher(
     db: AsyncSession = Depends(get_db),
 ):
     attempt = await get_attempt(db, attempt_id, user)
-    if attempt.status not in {AttemptStatus.AI_CHECKED, AttemptStatus.RETURNED_FOR_REVISION}:
+    if attempt.status not in {
+        AttemptStatus.PROCESSING,
+        AttemptStatus.AI_FAILED,
+        AttemptStatus.AI_CHECKED,
+        AttemptStatus.RETURNED_FOR_REVISION,
+    }:
         raise api_error(409, "INVALID_ATTEMPT_STATUS", "Attempt is not ready to submit")
     attempt.teacher_submitted = True
     attempt.teacher_submitted_at = attempt.teacher_submitted_at or now()

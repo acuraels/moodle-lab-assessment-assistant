@@ -1,6 +1,6 @@
 import { Icon } from "../../components/ui/Icon";
 import { RequestState } from "../../components/ui/RequestState";
-import { formatDate, statusLabels } from "../../api/format";
+import { formatDate, statusLabels, submissionLabel } from "../../api/format";
 import type { useStudentAttempt } from "./useStudentAttempt";
 export function AttemptFeedback({
   state,
@@ -10,8 +10,7 @@ export function AttemptFeedback({
   const { attempt, result } = state;
   const score = result?.score ?? attempt?.ai_score;
   const maxScore = result?.max_score ?? attempt?.ai_max_score;
-  const canSubmit =
-    attempt && ["ai_checked", "returned_for_revision"].includes(attempt.status);
+  const canSubmit = attempt && attempt.status !== "accepted";
   return (
     <>
       <RequestState
@@ -30,27 +29,53 @@ export function AttemptFeedback({
       )}
       {attempt && (
         <>
-          <p>{statusLabels[attempt.status]}</p>
+          <p>
+            {state.sent
+              ? submissionLabel(statusLabels[attempt.status])
+              : statusLabels[attempt.status]}
+          </p>
+          {attempt.final_score != null && (
+            <div className="student-score-card">
+              <span>Итоговая оценка преподавателя</span>
+              <div className="student-score-value">
+                <strong>{attempt.final_score}</strong>
+                {attempt.final_max_score != null && <span>/ {attempt.final_max_score} баллов</span>}
+              </div>
+            </div>
+          )}
           {attempt.status === "ai_failed" ? (
             <div className="ai-result">
               <p>
                 {result?.error?.message ||
-                  "Автоматическая проверка не завершилась. Работа сохранена, но обработать её с помощью ИИ не удалось."}
+                  "ИИ не смог завершить проверку."}
               </p>
               <p>
-                Этот статус не является оценкой качества работы.
-                Отправка преподавателю для этой попытки недоступна.
+                Работа сохранена.{" "}
+                {state.sent
+                  ? "Вы можете повторить проверку. Работа останется у преподавателя."
+                  : "Повторите проверку или сдайте работу преподавателю без проверки ИИ."}
               </p>
+              <button
+                className="secondary-button"
+                disabled={state.operation.busy}
+                onClick={state.retryCheck}
+              >
+                Проверить повторно
+              </button>
             </div>
           ) : attempt.status === "processing" ? (
             <div className="feedback-placeholder">
               <Icon name="clock" size={43} />
-              <span>Проверяем работу…</span>
+              <span>
+                {state.sent
+                  ? "Проверка ИИ продолжается."
+                  : "Можно сдать работу сейчас. Проверка ИИ продолжится в фоне."}
+              </span>
             </div>
-          ) : (
+          ) : score != null || result?.conclusion || attempt.ai_conclusion ? (
             <>
               <div className="student-score-card">
-                <span>Предварительная оценка</span>
+                <span>Предварительная оценка ИИ</span>
                 <div className="student-score-value">
                   <strong>{score ?? "—"}</strong>
                   {maxScore != null && <span>/ {maxScore} баллов</span>}
@@ -99,7 +124,7 @@ export function AttemptFeedback({
                 </div>
               ))}
             </>
-          )}
+          ) : null}
           {attempt.teacher_comment && (
             <div className="ai-result">
               <h3>Комментарий преподавателя</h3>
@@ -111,8 +136,7 @@ export function AttemptFeedback({
             disabled={
               !canSubmit ||
               state.operation.busy ||
-              (state.sent && attempt.status !== "returned_for_revision") ||
-              !!state.error
+              (state.sent && attempt.status !== "returned_for_revision")
             }
             onClick={state.submit}
           >
@@ -120,7 +144,9 @@ export function AttemptFeedback({
               ? "Отправить повторно"
               : state.sent
                 ? "Отправлено преподавателю"
-                : "Отправить преподавателю"}
+                : attempt.status === "ai_failed" || attempt.status === "processing"
+                  ? "Сдать без проверки ИИ"
+                  : "Отправить преподавателю"}
             <Icon name="arrow" size={16} />
           </button>
           {state.sent && (

@@ -9,6 +9,8 @@ class AttemptResponse(BaseModel):
     status: str
     ai_score: float | None = None
     ai_max_score: float | None = None
+    final_score: float | None = None
+    final_max_score: float | None = None
     ai_conclusion: str | None = None
     teacher_comment: str | None = None
     teacher_submitted: bool = False

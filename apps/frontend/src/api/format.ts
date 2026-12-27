@@ -7,6 +7,11 @@ export const statusLabels: Record<AttemptStatus, SubmissionStatus> = {
   returned_for_revision: "На доработку",
   ai_failed: "Ошибка проверки",
 };
+export function submissionLabel(status: SubmissionStatus) {
+  if (status === "Ошибка проверки") return "Сдано без проверки ИИ";
+  if (status === "В обработке") return "Сдано · ИИ проверяет";
+  return status;
+}
 export const formatDate = (value: string | null) =>
   value
     ? new Date(value).toLocaleString("ru-RU", {
@@ -29,8 +34,8 @@ export function rowToSubmission(row: SubmissionRow): Submission {
     group: row.student.Academic_group || "Группа не указана",
     date: formatDate(row.submitted_at),
     files: row.file_count,
-    score: row.ai_score,
-    maxScore: row.ai_max_score,
+    score: row.final_score ?? row.ai_score,
+    maxScore: row.final_max_score ?? row.ai_max_score,
     status: statusLabels[row.status] || "Ошибка проверки",
     color: "blue",
   };
@@ -43,7 +48,6 @@ export function detailToSubmission(row: SubmissionDetail): Submission {
       file_count: row.files.length,
     }),
     files: row.files.length,
-    maxScore: row.ai_max_score,
     comment: row.teacher_comment || "",
   };
 }

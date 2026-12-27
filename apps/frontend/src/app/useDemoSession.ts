@@ -113,9 +113,6 @@ export function useSessionState() {
       : {
           name: labResource.data?.title || labTitle,
           description: labResource.data?.description || "Описание недоступно",
-          subject: user?.course_id
-            ? `Курс ${user.course_id}`
-            : "Курс не указан",
           deadline: labResource.data
             ? formatDate(labResource.data.deadline)
             : "Нет данных",

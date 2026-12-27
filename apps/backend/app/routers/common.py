@@ -40,6 +40,8 @@ def attempt_item(attempt: Attempt) -> dict:
         "status": attempt.status,
         "ai_score": attempt.ai_score,
         "ai_max_score": attempt.ai_max_score,
+        "final_score": attempt.final_score,
+        "final_max_score": attempt.final_max_score,
         "ai_conclusion": attempt.ai_conclusion,
         "teacher_comment": attempt.teacher_comment,
         "teacher_submitted": attempt.teacher_submitted,
