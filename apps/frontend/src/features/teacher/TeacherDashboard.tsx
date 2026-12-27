@@ -16,8 +16,6 @@ export function TeacherDashboard() {
     setFilter,
     group,
     setGroup,
-    checkedIds,
-    setCheckedIds,
     currentPage,
     setCurrentPage,
     sortAscending,
@@ -55,15 +53,6 @@ export function TeacherDashboard() {
   const visible = !demo
     ? filtered
     : filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
-  const allChecked =
-    visible.length > 0 && visible.every((s) => checkedIds.includes(s.id));
-  const someChecked = visible.some((s) => checkedIds.includes(s.id));
-  const toggleVisible = (checked: boolean) =>
-    setCheckedIds((ids) =>
-      checked
-        ? [...new Set([...ids, ...visible.map((s) => s.id)])]
-        : ids.filter((id) => !visible.some((s) => s.id === id)),
-    );
   const count = (status: SubmissionStatus) =>
     students.filter((s) => s.status === status).length;
   const serverStats = teacher.data?.stats;
@@ -244,18 +233,6 @@ export function TeacherDashboard() {
           <table>
             <thead>
               <tr>
-                <th className="checkbox-cell">
-                  <input
-                    type="checkbox"
-                    aria-label="Выбрать все работы"
-                    checked={allChecked}
-                    ref={(element) => {
-                      if (element)
-                        element.indeterminate = someChecked && !allChecked;
-                    }}
-                    onChange={(e) => toggleVisible(e.target.checked)}
-                  />
-                </th>
                 <th
                   aria-sort={
                     sortAscending === null
@@ -296,20 +273,6 @@ export function TeacherDashboard() {
             <tbody>
               {visible.map((s) => (
                 <tr key={s.id}>
-                  <td>
-                    <input
-                      type="checkbox"
-                      aria-label={`Выбрать ${s.name}`}
-                      checked={checkedIds.includes(s.id)}
-                      onChange={(e) =>
-                        setCheckedIds((ids) =>
-                          e.target.checked
-                            ? [...ids, s.id]
-                            : ids.filter((id) => id !== s.id),
-                        )
-                      }
-                    />
-                  </td>
                   <td>
                     <button
                       className="student-cell"

@@ -29,7 +29,6 @@ export function useSessionState() {
     "Все работы",
   );
   const [group, setGroup] = useState("Все группы");
-  const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [sortAscending, setSortAscending] = useState<boolean | null>(null);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("Методичка");
@@ -138,8 +137,6 @@ export function useSessionState() {
     setFilter,
     group,
     setGroup,
-    checkedIds,
-    setCheckedIds,
     currentPage,
     setCurrentPage,
     sortAscending,
